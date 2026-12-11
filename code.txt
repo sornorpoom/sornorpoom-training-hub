@@ -1,93 +1,57 @@
 /**
- * ระบบบริหารการจัดอบรม (Training Workflow Portal Hub)
- * สำนักงานศึกษาธิการจังหวัดเชียงใหม่
- * ออกแบบและพัฒนาโดย ศน.รัชภูมิ สมสมัย
- * Google Sheet ID: 14ZTGU9GJXXE0Kld8DSeeMG8wCQxooDgyIB2qKhKol-I
- * Tab: Training Course
+ * TRAINING WORKFLOW PORTAL HUB
+ * Backend: Google Apps Script
+ * Spreadsheet: อบรมครบวงจร
+ *
+ * IMPORTANT:
+ * 1) Set Script Property ADMIN_PIN to a NEW private PIN before deploying.
+ * 2) Do not put the administrator PIN in this file or in GitHub.
+ * 3) Run initializeTrainingSheets() once after pasting this file.
  */
 
 const SPREADSHEET_ID = '14ZTGU9GJXXE0Kld8DSeeMG8wCQxooDgyIB2qKhKol-I';
-const ADMIN_PIN = '254782115'; 
-const SHEET_NAME = 'Training Course';
+const SHEET_COURSES = 'Training Course';
+const SHEET_CATALOG = 'Course Catalog';
+const SHEET_REQUESTS = 'Training Requests';
+const SHEET_AUDIT = 'Training Audit V15';
 const DEFAULT_CERT_URL = 'https://script.google.com/macros/s/AKfycbwEKynG_L-2HeuEU3PzlTu8he1PzAK2AGS_b3RRlk-pFDy6WrwuwwTQVZArG8NI-fbS/exec';
+const ADMIN_SESSION_SECONDS = 21600; // 6 hours
 
-const HEADERS = [
-  'Timestamp',
-  'Topic',
-  'Target',
-  'Date',
-  'Type',
-  'Place',
-  'Status',
-  'Link materials',
-  'Link registration',
-  'Link name',
-  'Link certificated',
-  'Link recheck',
-  'Link padlet',
-  'Link summary'
+const COURSE_HEADERS = [
+  'Timestamp', 'Topic', 'Target', 'Date', 'Type', 'Place', 'Status',
+  'Link materials', 'Link registration', 'Link name', 'Link certificated',
+  'Link recheck', 'Link padlet', 'Link summary', 'Save Request ID',
+  'Course ID', 'Deleted At'
 ];
 
-/**
- * ฟังก์ชันค้นหาหรือสร้างแท็บ Training Course แบบ Safe Guard (ตรวจจับแท็บที่มีข้อมูลจริง)
- */
-function getCourseSheet(ss) {
-  // 1. ค้นหาแท็บชื่อตรง 'Training Course' ที่มีข้อมูล
-  let sheet = ss.getSheetByName(SHEET_NAME);
-  if (sheet && sheet.getLastRow() > 1) return sheet;
+const CATALOG_HEADERS = [
+  'Catalog ID', 'Course Name', 'Category', 'Description', 'Default Target',
+  'Active', 'Sort Order', 'Created At', 'Updated At'
+];
 
-  // 2. ค้นหาแท็บอื่น ๆ ที่มีคำว่า Training หรือ Course และมีข้อมูล
-  const sheets = ss.getSheets();
-  for (let i = 0; i < sheets.length; i++) {
-    const sName = sheets[i].getName().trim().toLowerCase();
-    if ((sName === 'training course' || sName.includes('training') || sName.includes('course')) && sheets[i].getLastRow() > 1) {
-      return sheets[i];
-    }
-  }
+const REQUEST_HEADERS = [
+  'Request ID', 'Timestamp', 'School Name', 'District', 'Course ID',
+  'Course Name', 'Other Course Name', 'Details', 'Preferred Start Date',
+  'Preferred End Date', 'Training Type', 'Target Group', 'Expected Participants',
+  'Preferred Place', 'Coordinator Name', 'Coordinator Position',
+  'Coordinator Phone', 'Coordinator Email', 'Additional Notes', 'Status',
+  'Admin Note', 'Processed At', 'Linked Course ID'
+];
 
-  // 3. ค้นหาแท็บใด ๆ ใน Sheet ที่มีข้อมูลเกินกว่า 1 แถว (แถวหัวตาราง + ข้อมูล)
-  for (let i = 0; i < sheets.length; i++) {
-    if (sheets[i].getLastRow() > 1) {
-      return sheets[i];
-    }
-  }
+const AUDIT_HEADERS = [
+  'Time', 'Action', 'Course ID', 'Topic', 'Request ID', 'State', 'Before JSON'
+];
 
-  // 4. หากมีแท็บชื่อตรงหรือแท็บแรก แต่ยังไม่มีข้อมูล
-  if (sheet) return sheet;
-  if (sheets.length > 0) return sheets[0];
+// -----------------------------------------------------------------------------
+// Web App entry points
+// -----------------------------------------------------------------------------
 
-  // 5. หากไม่มีแท็บใดเลย ให้สร้างใหม่พร้อมหัวตาราง
-  sheet = ss.insertSheet(SHEET_NAME);
-  sheet.appendRow(HEADERS);
-  sheet.getRange(1, 1, 1, HEADERS.length)
-       .setFontWeight('bold')
-       .setBackground('#0f172a')
-       .setFontColor('#ffffff');
-  sheet.setFrozenRows(1);
-  return sheet;
-}
-
-/**
- * รองรับทั้งการแสดงผล Web App และ API แบบ GET
- */
 function doGet(e) {
-  if (e && e.parameter && e.parameter.action) {
-    const action = e.parameter.action;
-    let result = { success: false, message: 'Invalid action' };
-
-    if (action === 'getData') {
-      result = getTrainingPortalData();
-    } else if (action === 'verifyPin') {
-      result = verifyAdminPin(e.parameter.pin || '');
-    } else if (action === 'saveEntry') {
-      result = saveAdminEntry(e.parameter);
-    } else if (action === 'deleteEntry') {
-      result = deleteAdminEntry(e.parameter);
-    }
-
-    return ContentService
-      .createTextOutput(JSON.stringify(result))
-      .setMimeType(ContentService.MimeType.JSON);
+  const action = e && e.parameter ? String(e.parameter.action || '') : '';
+  if (action === 'getData') return jsonOutput_(getTrainingPortalData());
+  if (action === 'getCatalog') return jsonOutput_(getCourseCatalog());
+  if (action === 'getRequestStatus') {
+    return jsonOutput_(getTrainingRequestStatus(e.parameter.requestId, e.parameter.phone));
   }
 
   return HtmlService.createTemplateFromFile('Index')
@@ -97,238 +61,781 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-/**
- * รองรับการบันทึกข้อมูลผ่าน POST API สำหรับ Vercel / GitHub Pages
- */
 function doPost(e) {
   try {
-    let payload = {};
-    if (e.postData && e.postData.contents) {
-      try {
-        payload = JSON.parse(e.postData.contents);
-      } catch (jsonErr) {
-        payload = e.parameter || {};
-      }
-    } else if (e.parameter) {
-      payload = e.parameter;
+    const payload = parsePostPayload_(e);
+    const action = String(payload.action || '');
+    let result;
+
+    if (action === 'submitRequest') {
+      result = submitTrainingRequest(payload);
+    } else if (action === 'getRequestStatus') {
+      result = getTrainingRequestStatus(payload.requestId, payload.phone);
+    } else {
+      result = adminAction(payload);
     }
-
-    const action = payload.action || 'saveEntry';
-    let result = { success: false, message: 'Unknown action' };
-
-    if (action === 'saveEntry') {
-      result = saveAdminEntry(payload);
-    } else if (action === 'deleteEntry') {
-      result = deleteAdminEntry(payload);
-    } else if (action === 'verifyPin') {
-      result = verifyAdminPin(payload.pin || payload.adminPin || '');
-    }
-
-    return ContentService
-      .createTextOutput(JSON.stringify(result))
-      .setMimeType(ContentService.MimeType.JSON);
-
+    return jsonOutput_(result);
   } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ success: false, message: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return jsonOutput_({ success: false, message: safeError_(err) });
   }
 }
 
-/**
- * ดึงข้อมูลหลักสูตรทั้งหมดจากแท็บ Training Course
- */
+function jsonOutput_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function parsePostPayload_(e) {
+  if (e && e.postData && e.postData.contents) {
+    try { return JSON.parse(e.postData.contents); }
+    catch (err) { return e.parameter || {}; }
+  }
+  return e && e.parameter ? e.parameter : {};
+}
+
+// -----------------------------------------------------------------------------
+// Spreadsheet helpers and one-time initialization
+// -----------------------------------------------------------------------------
+
+function getSpreadsheet_() {
+  return SpreadsheetApp.openById(SPREADSHEET_ID);
+}
+
+function getOrCreateSheet_(ss, name) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  return sheet;
+}
+
+function ensureHeaders_(sheet, requiredHeaders) {
+  const lastColumn = sheet.getLastColumn();
+  if (lastColumn === 0 || sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, requiredHeaders.length).setValues([requiredHeaders]);
+    formatHeader_(sheet, requiredHeaders.length);
+    return;
+  }
+
+  const existing = sheet.getRange(1, 1, 1, Math.max(lastColumn, 1))
+    .getDisplayValues()[0].map(function (v) { return String(v || '').trim(); });
+  const hasAnyHeader = existing.some(function (v) { return !!v; });
+  if (!hasAnyHeader) {
+    sheet.getRange(1, 1, 1, requiredHeaders.length).setValues([requiredHeaders]);
+    formatHeader_(sheet, requiredHeaders.length);
+    return;
+  }
+
+  const missing = requiredHeaders.filter(function (h) { return existing.indexOf(h) === -1; });
+  if (missing.length) {
+    sheet.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
+    formatHeader_(sheet, existing.length + missing.length);
+  }
+  sheet.setFrozenRows(1);
+}
+
+function formatHeader_(sheet, columnCount) {
+  sheet.getRange(1, 1, 1, columnCount)
+    .setFontWeight('bold')
+    .setBackground('#0f172a')
+    .setFontColor('#ffffff');
+  sheet.setFrozenRows(1);
+}
+
+function getSheets_() {
+  const ss = getSpreadsheet_();
+  const courses = getOrCreateSheet_(ss, SHEET_COURSES);
+  const catalog = getOrCreateSheet_(ss, SHEET_CATALOG);
+  const requests = getOrCreateSheet_(ss, SHEET_REQUESTS);
+  const audit = getOrCreateSheet_(ss, SHEET_AUDIT);
+  ensureHeaders_(courses, COURSE_HEADERS);
+  ensureHeaders_(catalog, CATALOG_HEADERS);
+  ensureHeaders_(requests, REQUEST_HEADERS);
+  ensureHeaders_(audit, AUDIT_HEADERS);
+  return { ss: ss, courses: courses, catalog: catalog, requests: requests, audit: audit };
+}
+
+function initializeTrainingSheets() {
+  const sheets = getSheets_();
+  seedCatalogFromCourses_(sheets.courses, sheets.catalog);
+  return {
+    success: true,
+    message: 'เตรียมหัวตาราง Course Catalog และ Training Requests เรียบร้อยแล้ว',
+    sheets: [SHEET_COURSES, SHEET_CATALOG, SHEET_REQUESTS, SHEET_AUDIT]
+  };
+}
+
+function headerMap_(sheet) {
+  const width = sheet.getLastColumn();
+  if (!width) return {};
+  const headers = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+  const map = {};
+  headers.forEach(function (h, i) {
+    const key = String(h || '').trim();
+    if (key) map[key] = i;
+  });
+  return map;
+}
+
+function makeRow_(sheet, map, values) {
+  const row = new Array(sheet.getLastColumn()).fill('');
+  Object.keys(values).forEach(function (key) {
+    if (map[key] !== undefined) row[map[key]] = values[key];
+  });
+  return row;
+}
+
+function getValue_(row, map, key) {
+  return map[key] === undefined ? '' : row[map[key]];
+}
+
+function setValue_(row, map, key, value) {
+  if (map[key] !== undefined) row[map[key]] = value;
+}
+
+function findRowByValue_(sheet, headerName, wantedValue) {
+  const map = headerMap_(sheet);
+  if (map[headerName] === undefined || sheet.getLastRow() < 2) return -1;
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const wanted = String(wantedValue || '').trim();
+  for (let i = 0; i < values.length; i++) {
+    if (String(values[i][map[headerName]] || '').trim() === wanted) return i + 2;
+  }
+  return -1;
+}
+
+function nowText_() {
+  return Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss');
+}
+
+function newId_() {
+  return Utilities.getUuid();
+}
+
+function asBool_(value) {
+  if (value === true) return true;
+  const text = String(value || '').toLowerCase().trim();
+  return text === 'true' || text === '1' || text === 'yes' || text === 'เปิด' || text === 'ใช้งาน';
+}
+
+function safeError_(err) {
+  return err && err.message ? String(err.message) : String(err);
+}
+
+function withScriptLock_(callback) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try { return callback(); }
+  finally { lock.releaseLock(); }
+}
+
+// -----------------------------------------------------------------------------
+// Administrator authentication
+// -----------------------------------------------------------------------------
+
+function getAdminPin_() {
+  const pin = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
+  if (!pin || !String(pin).trim()) {
+    throw new Error('ยังไม่ได้ตั้งค่า ADMIN_PIN ใน Apps Script > Project Settings > Script Properties');
+  }
+  return String(pin).trim();
+}
+
+function loginAdmin_(password) {
+  let configuredPin;
+  try { configuredPin = getAdminPin_(); }
+  catch (err) { return { success: false, message: safeError_(err) }; }
+
+  if (String(password || '').trim() !== configuredPin) {
+    return { success: false, message: 'รหัสผู้ดูแลระบบไม่ถูกต้อง' };
+  }
+
+  const token = newId_() + newId_();
+  CacheService.getScriptCache().put('TRAINING_ADMIN_' + token, '1', ADMIN_SESSION_SECONDS);
+  return { success: true, token: token, expiresIn: ADMIN_SESSION_SECONDS };
+}
+
+function requireAdmin_(token) {
+  if (!token) throw new Error('กรุณาเข้าสู่ระบบผู้ดูแล');
+  const key = 'TRAINING_ADMIN_' + String(token);
+  if (CacheService.getScriptCache().get(key) !== '1') {
+    throw new Error('เซสชันผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+  }
+  return true;
+}
+
+function adminAction(payload) {
+  payload = payload || {};
+  const action = String(payload.action || '');
+
+  if (action === 'login') return loginAdmin_(payload.password);
+  if (action === 'logout') {
+    if (payload.token) CacheService.getScriptCache().remove('TRAINING_ADMIN_' + String(payload.token));
+    return { success: true, message: 'ออกจากระบบแล้ว' };
+  }
+
+  try {
+    requireAdmin_(payload.token);
+    switch (action) {
+      case 'saveEntry': return saveCourse_(payload);
+      case 'deleteEntry': return softDeleteCourse_(payload);
+      case 'quickStatus': return updateCourseStatus_(payload);
+      case 'trash': return getTrash_();
+      case 'restore': return restoreCourse_(payload);
+      case 'audit': return getAudit_();
+      case 'catalogList': return getCatalogForAdmin_();
+      case 'catalogSave': return saveCatalogItem_(payload);
+      case 'requestsList': return getRequestsForAdmin_();
+      case 'requestUpdate': return updateTrainingRequest_(payload);
+      default: return { success: false, message: 'ไม่รู้จักคำสั่ง: ' + action };
+    }
+  } catch (err) {
+    return { success: false, message: safeError_(err) };
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Training Course (existing course registry)
+// -----------------------------------------------------------------------------
+
 function getTrainingPortalData() {
   try {
-    let ss;
-    try {
-      ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    } catch (e) {
-      ss = SpreadsheetApp.getActiveSpreadsheet();
-    }
-    if (!ss) throw new Error("ไม่สามารถเปิด Google Sheet ID: " + SPREADSHEET_ID);
-
-    const sheet = getCourseSheet(ss);
+    const sheets = getSheets_();
+    const sheet = sheets.courses;
+    const map = headerMap_(sheet);
     const courses = [];
 
-    if (sheet.getLastRow() > 1) {
-      const data = sheet.getDataRange().getDisplayValues();
-      for (let i = 1; i < data.length; i++) {
-        const row = data[i];
-        if (!row || !row[1] || String(row[1]).trim() === '' || String(row[1]).trim() === 'Topic') continue;
+    if (sheet.getLastRow() >= 2) {
+      const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getDisplayValues();
+      for (let i = 0; i < values.length; i++) {
+        const row = values[i];
+        const topic = String(getValue_(row, map, 'Topic') || '').trim();
+        if (!topic) continue;
 
-        const rawMaterials = row[7] || '';
-        const materialLinks = rawMaterials
-          .split(/[\n,]+/)
-          .map(s => s.trim())
-          .filter(s => s.startsWith('http://') || s.startsWith('https://'));
+        let courseId = String(getValue_(row, map, 'Course ID') || '').trim();
+        if (!courseId) {
+          courseId = newId_();
+          sheet.getRange(i + 2, map['Course ID'] + 1).setValue(courseId);
+        }
+        const deletedAt = String(getValue_(row, map, 'Deleted At') || '').trim();
+        if (deletedAt) continue;
+
+        const rawMaterials = String(getValue_(row, map, 'Link materials') || '');
+        const materialLinks = rawMaterials.split(/[\n,]+/).map(function (s) { return s.trim(); })
+          .filter(function (s) { return /^https?:\/\//i.test(s); });
 
         courses.push({
-          rowId: i + 1,
-          timestamp: row[0] || '',
-          topic: String(row[1] || '').trim(),
-          target: String(row[2] || 'ครูและบุคลากรทางการศึกษา').trim(),
-          date: String(row[3] || '-').trim(),
-          type: (row[4] || 'online').toLowerCase().trim(),
-          place: String(row[5] || 'ออนไลน์ (Online)').trim(),
-          status: String(row[6] || 'เปิดการอบรม').trim(),
+          rowId: i + 2,
+          courseId: courseId,
+          saveRequestId: String(getValue_(row, map, 'Save Request ID') || ''),
+          timestamp: String(getValue_(row, map, 'Timestamp') || ''),
+          topic: topic,
+          target: String(getValue_(row, map, 'Target') || 'ครูและบุคลากรทางการศึกษา'),
+          date: String(getValue_(row, map, 'Date') || '-'),
+          type: String(getValue_(row, map, 'Type') || 'online').toLowerCase(),
+          place: String(getValue_(row, map, 'Place') || 'ออนไลน์ (Online)'),
+          status: String(getValue_(row, map, 'Status') || 'เปิดการอบรม'),
           linkMaterials: materialLinks,
           linkMaterialsRaw: rawMaterials,
-          linkRegistration: (row[8] || '').trim(),
-          linkName: (row[9] || '').trim(),
-          linkCertificated: (row[10] || '').trim(),
-          linkRecheck: (row[11] || '').trim(),
-          linkPadlet: (row[12] || '').trim(),
-          linkSummary: (row[13] || '').trim(),
-          linkPadletSummary: (row[12] || '').trim(),
-          linkTranscriptSummary: (row[13] || '').trim()
+          linkRegistration: String(getValue_(row, map, 'Link registration') || ''),
+          linkName: String(getValue_(row, map, 'Link name') || ''),
+          linkCertificated: String(getValue_(row, map, 'Link certificated') || ''),
+          linkRecheck: String(getValue_(row, map, 'Link recheck') || ''),
+          linkPadlet: String(getValue_(row, map, 'Link padlet') || ''),
+          linkSummary: String(getValue_(row, map, 'Link summary') || ''),
+          linkPadletSummary: String(getValue_(row, map, 'Link padlet') || ''),
+          linkTranscriptSummary: String(getValue_(row, map, 'Link summary') || '')
         });
       }
     }
 
+    return { success: true, courses: courses, defaultCertUrl: DEFAULT_CERT_URL };
+  } catch (err) {
+    return { success: false, message: safeError_(err), courses: [] };
+  }
+}
+
+function saveCourse_(payload) {
+  return withScriptLock_(function () {
+    const sheets = getSheets_();
+    const sheet = sheets.courses;
+    const map = headerMap_(sheet);
+    const requestId = String(payload.requestId || '').trim() || newId_();
+
+    const auditRows = readAuditRows_(sheets.audit);
+    const alreadyInCourseSheet = findRowByValue_(sheet, 'Save Request ID', requestId) >= 2;
+    const alreadyDone = auditRows.some(function (r) {
+      return String(r[4] || '') === requestId && String(r[5] || '') === 'DONE';
+    });
+    if (alreadyInCourseSheet || alreadyDone) {
+      return { success: true, duplicate: true, message: 'รายการนี้บันทึกแล้ว ไม่ได้สร้างข้อมูลซ้ำ' };
+    }
+
+    const topic = String(payload.topic || '').trim();
+    if (!topic) return { success: false, message: 'กรุณาระบุชื่อหลักสูตร' };
+
+    let rowNumber = -1;
+    let courseId = String(payload.courseId || '').trim();
+    if (courseId) rowNumber = findRowByValue_(sheet, 'Course ID', courseId);
+    if (rowNumber < 2 && payload.originalTopic) {
+      rowNumber = findRowByValue_(sheet, 'Topic', payload.originalTopic);
+    }
+
+    let before = null;
+    let row;
+    if (rowNumber >= 2) {
+      row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
+      before = row.slice();
+      if (!courseId) courseId = String(getValue_(row, map, 'Course ID') || '').trim();
+    } else {
+      row = new Array(sheet.getLastColumn()).fill('');
+    }
+    if (!courseId) courseId = newId_();
+
+    const materialLinks = [];
+    if (String(payload.linkMaterial1 || '').trim()) materialLinks.push(String(payload.linkMaterial1).trim());
+    if (String(payload.linkMaterial2 || '').trim()) materialLinks.push(String(payload.linkMaterial2).trim());
+    if (!materialLinks.length && String(payload.linkMaterials || '').trim()) materialLinks.push(String(payload.linkMaterials).trim());
+
+    const fields = {
+      'Timestamp': nowText_(),
+      'Topic': topic,
+      'Target': String(payload.target || '').trim(),
+      'Date': String(payload.date || '').trim(),
+      'Type': String(payload.type || 'online').toLowerCase().trim(),
+      'Place': String(payload.place || 'ออนไลน์ (Online)').trim(),
+      'Status': String(payload.status || 'เปิดการอบรม').trim(),
+      'Link materials': materialLinks.join('\n'),
+      'Link registration': String(payload.linkRegistration || '').trim(),
+      'Link name': String(payload.linkName || '').trim(),
+      'Link certificated': (payload.hasCertificate === false || payload.hasCertificate === 'false') ? '' : String(payload.linkCertificated || '').trim(),
+      'Link recheck': String(payload.linkRecheck || '').trim(),
+      'Link padlet': String(payload.linkPadlet || payload.linkPadletSummary || '').trim(),
+      'Link summary': String(payload.linkSummary || payload.linkTranscriptSummary || '').trim(),
+      'Save Request ID': requestId,
+      'Course ID': courseId,
+      'Deleted At': ''
+    };
+    Object.keys(fields).forEach(function (key) { setValue_(row, map, key, fields[key]); });
+
+    if (rowNumber >= 2) {
+      sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+    } else {
+      sheet.appendRow(row);
+    }
+    SpreadsheetApp.flush();
+
+    appendAudit_(sheets.audit, rowNumber >= 2 ? 'update' : 'create', courseId, topic, requestId, 'DONE', before);
     return {
       success: true,
-      courses: courses,
-      defaultCertUrl: DEFAULT_CERT_URL
+      courseId: courseId,
+      message: rowNumber >= 2 ? 'อัปเดตหลักสูตรเรียบร้อยแล้ว' : 'บันทึกหลักสูตรใหม่เรียบร้อยแล้ว'
     };
+  });
+}
 
+function softDeleteCourse_(payload) {
+  return withScriptLock_(function () {
+    const sheets = getSheets_();
+    const sheet = sheets.courses;
+    const map = headerMap_(sheet);
+    let rowNumber = -1;
+    if (payload.courseId) rowNumber = findRowByValue_(sheet, 'Course ID', payload.courseId);
+    if (rowNumber < 2 && payload.topic) rowNumber = findRowByValue_(sheet, 'Topic', payload.topic);
+    if (rowNumber < 2) return { success: false, message: 'ไม่พบหลักสูตรที่ต้องการย้ายลงถังขยะ' };
+
+    const row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const before = row.slice();
+    const courseId = String(getValue_(row, map, 'Course ID') || '');
+    const topic = String(getValue_(row, map, 'Topic') || '');
+    const requestId = String(payload.requestId || newId_());
+    setValue_(row, map, 'Deleted At', nowText_());
+    setValue_(row, map, 'Save Request ID', requestId);
+    sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+    appendAudit_(sheets.audit, 'delete', courseId, topic, requestId, 'DONE', before);
+    return { success: true, message: 'ย้ายหลักสูตรลงถังขยะแล้ว' };
+  });
+}
+
+function updateCourseStatus_(payload) {
+  return withScriptLock_(function () {
+    const sheets = getSheets_();
+    const sheet = sheets.courses;
+    const map = headerMap_(sheet);
+    const rowNumber = findRowByValue_(sheet, 'Course ID', payload.courseId);
+    if (rowNumber < 2) return { success: false, message: 'ไม่พบหลักสูตรที่ต้องการแก้ไขสถานะ' };
+    const row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const before = row.slice();
+    const topic = String(getValue_(row, map, 'Topic') || '');
+    const status = String(payload.status || '').trim();
+    if (!status) return { success: false, message: 'ไม่พบสถานะใหม่' };
+    setValue_(row, map, 'Status', status);
+    setValue_(row, map, 'Save Request ID', String(payload.requestId || newId_()));
+    sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+    appendAudit_(sheets.audit, 'status', String(payload.courseId), topic, String(payload.requestId || ''), 'DONE', before);
+    return { success: true, message: 'เปลี่ยนสถานะหลักสูตรเรียบร้อยแล้ว' };
+  });
+}
+
+function getTrash_() {
+  const sheets = getSheets_();
+  const sheet = sheets.courses;
+  const map = headerMap_(sheet);
+  const courses = [];
+  if (sheet.getLastRow() < 2) return { success: true, courses: courses };
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getDisplayValues();
+  rows.forEach(function (row, i) {
+    const deletedAt = String(getValue_(row, map, 'Deleted At') || '');
+    if (!deletedAt) return;
+    courses.push({
+      rowId: i + 2,
+      courseId: String(getValue_(row, map, 'Course ID') || ''),
+      saveRequestId: String(getValue_(row, map, 'Save Request ID') || ''),
+      topic: String(getValue_(row, map, 'Topic') || ''),
+      deletedAt: deletedAt
+    });
+  });
+  return { success: true, courses: courses };
+}
+
+function restoreCourse_(payload) {
+  return withScriptLock_(function () {
+    const sheets = getSheets_();
+    const sheet = sheets.courses;
+    const map = headerMap_(sheet);
+    const rowNumber = findRowByValue_(sheet, 'Course ID', payload.courseId);
+    if (rowNumber < 2) return { success: false, message: 'ไม่พบหลักสูตรในถังขยะ' };
+    const row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const before = row.slice();
+    const topic = String(getValue_(row, map, 'Topic') || '');
+    setValue_(row, map, 'Deleted At', '');
+    setValue_(row, map, 'Save Request ID', String(payload.requestId || newId_()));
+    sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+    appendAudit_(sheets.audit, 'restore', String(payload.courseId), topic, String(payload.requestId || ''), 'DONE', before);
+    return { success: true, message: 'กู้คืนหลักสูตรเรียบร้อยแล้ว' };
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Course Catalog (dropdown options managed by Admin)
+// -----------------------------------------------------------------------------
+
+function seedCatalogFromCourses_(courseSheet, catalogSheet) {
+  if (catalogSheet.getLastRow() > 1) return;
+  const courseMap = headerMap_(courseSheet);
+  const catalogMap = headerMap_(catalogSheet);
+  if (courseSheet.getLastRow() < 2) return;
+  const rows = courseSheet.getRange(2, 1, courseSheet.getLastRow() - 1, courseSheet.getLastColumn()).getDisplayValues();
+  const seen = {};
+  let order = 1;
+  rows.forEach(function (row) {
+    const name = String(getValue_(row, courseMap, 'Topic') || '').trim();
+    const deletedAt = String(getValue_(row, courseMap, 'Deleted At') || '').trim();
+    if (!name || deletedAt || seen[name.toLowerCase()]) return;
+    seen[name.toLowerCase()] = true;
+    const id = newId_();
+    catalogSheet.appendRow(makeRow_(catalogSheet, catalogMap, {
+      'Catalog ID': id,
+      'Course Name': name,
+      'Category': 'หลักสูตรจากทะเบียนเดิม',
+      'Description': '',
+      'Default Target': String(getValue_(row, courseMap, 'Target') || ''),
+      'Active': true,
+      'Sort Order': order++,
+      'Created At': nowText_(),
+      'Updated At': nowText_()
+    }));
+  });
+}
+
+function catalogRows_(includeInactive) {
+  const sheets = getSheets_();
+  seedCatalogFromCourses_(sheets.courses, sheets.catalog);
+  const sheet = sheets.catalog;
+  const map = headerMap_(sheet);
+  const items = [];
+  if (sheet.getLastRow() < 2) return items;
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getDisplayValues();
+  rows.forEach(function (row) {
+    const name = String(getValue_(row, map, 'Course Name') || '').trim();
+    if (!name) return;
+    const active = asBool_(getValue_(row, map, 'Active'));
+    if (!includeInactive && !active) return;
+    items.push({
+      id: String(getValue_(row, map, 'Catalog ID') || ''),
+      name: name,
+      category: String(getValue_(row, map, 'Category') || ''),
+      description: String(getValue_(row, map, 'Description') || ''),
+      target: String(getValue_(row, map, 'Default Target') || ''),
+      active: active,
+      sortOrder: Number(getValue_(row, map, 'Sort Order') || 9999)
+    });
+  });
+  items.sort(function (a, b) { return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'th'); });
+  return items;
+}
+
+function getCourseCatalog() {
+  try { return { success: true, courses: catalogRows_(false) }; }
+  catch (err) { return { success: false, message: safeError_(err), courses: [] }; }
+}
+
+function getCatalogForAdmin_() {
+  return { success: true, courses: catalogRows_(true) };
+}
+
+function saveCatalogItem_(payload) {
+  return withScriptLock_(function () {
+    const sheets = getSheets_();
+    const sheet = sheets.catalog;
+    const map = headerMap_(sheet);
+    const name = String(payload.name || '').trim();
+    if (!name) return { success: false, message: 'กรุณาระบุชื่อหลักสูตร' };
+
+    const id = String(payload.id || '').trim() || newId_();
+    let rowNumber = findRowByValue_(sheet, 'Catalog ID', id);
+    let row;
+    let createdAt = nowText_();
+    if (rowNumber >= 2) {
+      row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
+      createdAt = String(getValue_(row, map, 'Created At') || createdAt);
+    } else {
+      row = new Array(sheet.getLastColumn()).fill('');
+    }
+
+    const fields = {
+      'Catalog ID': id,
+      'Course Name': name,
+      'Category': String(payload.category || '').trim(),
+      'Description': String(payload.description || '').trim(),
+      'Default Target': String(payload.target || '').trim(),
+      'Active': payload.active === false || payload.active === 'false' ? false : true,
+      'Sort Order': Number(payload.sortOrder || 9999),
+      'Created At': createdAt,
+      'Updated At': nowText_()
+    };
+    Object.keys(fields).forEach(function (key) { setValue_(row, map, key, fields[key]); });
+    if (rowNumber >= 2) sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+    else sheet.appendRow(row);
+    return { success: true, message: 'บันทึกรายการหลักสูตรเรียบร้อยแล้ว', id: id };
+  });
+}
+
+// -----------------------------------------------------------------------------
+// School Training Requests (public submission, admin-only review)
+// -----------------------------------------------------------------------------
+
+function submitTrainingRequest(payload) {
+  try {
+    return withScriptLock_(function () {
+      const sheets = getSheets_();
+      const catalog = catalogRows_(false);
+      const schoolName = String(payload.schoolName || '').trim();
+      const details = String(payload.details || '').trim();
+      const coordinatorName = String(payload.coordinatorName || '').trim();
+      const coordinatorPhone = String(payload.coordinatorPhone || '').trim();
+      const startDate = String(payload.startDate || '').trim();
+      const trainingType = String(payload.trainingType || '').toLowerCase().trim();
+      const targetGroup = String(payload.targetGroup || '').trim();
+      const courseId = String(payload.courseId || '').trim();
+      const otherCourseName = String(payload.otherCourseName || '').trim();
+
+      if (!schoolName || !details || !coordinatorName || !coordinatorPhone || !startDate || !targetGroup) {
+        return { success: false, message: 'กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบถ้วน' };
+      }
+      if (['online', 'onsite', 'hybrid'].indexOf(trainingType) === -1) {
+        return { success: false, message: 'กรุณาเลือกรูปแบบการอบรม' };
+      }
+      if (courseId === '__other__' && !otherCourseName) {
+        return { success: false, message: 'กรุณาระบุชื่อหลักสูตรที่ต้องการเสนอ' };
+      }
+
+      let selected = null;
+      if (courseId && courseId !== '__other__') {
+        selected = catalog.find(function (item) { return item.id === courseId && item.active; });
+        if (!selected) return { success: false, message: 'หลักสูตรที่เลือกไม่อยู่ในรายการแล้ว กรุณารีเฟรชหน้าเว็บ' };
+      }
+
+      const endDate = String(payload.endDate || '').trim();
+      if (endDate && endDate < startDate) return { success: false, message: 'วันสิ้นสุดต้องไม่อยู่ก่อนวันเริ่มต้น' };
+      const place = String(payload.preferredPlace || '').trim();
+      if ((trainingType === 'onsite' || trainingType === 'hybrid') && !place) {
+        return { success: false, message: 'กรุณาระบุสถานที่ที่ต้องการจัดอบรม' };
+      }
+
+      const requestId = newId_();
+      const courseName = selected ? selected.name : (courseId === '__other__' ? otherCourseName : '');
+      const row = makeRow_(sheets.requests, headerMap_(sheets.requests), {
+        'Request ID': requestId,
+        'Timestamp': nowText_(),
+        'School Name': schoolName,
+        'District': String(payload.district || '').trim(),
+        'Course ID': selected ? selected.id : '',
+        'Course Name': courseName,
+        'Other Course Name': otherCourseName,
+        'Details': details,
+        'Preferred Start Date': startDate,
+        'Preferred End Date': endDate,
+        'Training Type': trainingType,
+        'Target Group': targetGroup,
+        'Expected Participants': Math.max(0, Number(payload.expectedParticipants || 0)),
+        'Preferred Place': trainingType === 'online' ? 'ออนไลน์ (Online)' : place,
+        'Coordinator Name': coordinatorName,
+        'Coordinator Position': String(payload.coordinatorPosition || '').trim(),
+        'Coordinator Phone': coordinatorPhone,
+        'Coordinator Email': String(payload.coordinatorEmail || '').trim(),
+        'Additional Notes': String(payload.additionalNotes || '').trim(),
+        'Status': 'รอตรวจสอบ',
+        'Admin Note': '',
+        'Processed At': '',
+        'Linked Course ID': ''
+      });
+      sheets.requests.appendRow(row);
+      appendAudit_(sheets.audit, 'school_request', '', schoolName + ' / ' + courseName, requestId, 'DONE', null);
+      return { success: true, requestId: requestId, message: 'ส่งความประสงค์เรียบร้อยแล้ว' };
+    });
   } catch (err) {
-    return { success: false, message: err.toString(), courses: [] };
+    return { success: false, message: safeError_(err) };
   }
 }
+
+function getRequestsForAdmin_() {
+  const sheets = getSheets_();
+  const sheet = sheets.requests;
+  const map = headerMap_(sheet);
+  const requests = [];
+  if (sheet.getLastRow() < 2) return { success: true, requests: requests };
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getDisplayValues();
+  rows.forEach(function (row) {
+    const requestId = String(getValue_(row, map, 'Request ID') || '');
+    if (!requestId) return;
+    requests.push({
+      requestId: requestId,
+      timestamp: String(getValue_(row, map, 'Timestamp') || ''),
+      schoolName: String(getValue_(row, map, 'School Name') || ''),
+      district: String(getValue_(row, map, 'District') || ''),
+      courseId: String(getValue_(row, map, 'Course ID') || ''),
+      courseName: String(getValue_(row, map, 'Course Name') || ''),
+      otherCourseName: String(getValue_(row, map, 'Other Course Name') || ''),
+      details: String(getValue_(row, map, 'Details') || ''),
+      startDate: String(getValue_(row, map, 'Preferred Start Date') || ''),
+      endDate: String(getValue_(row, map, 'Preferred End Date') || ''),
+      trainingType: String(getValue_(row, map, 'Training Type') || ''),
+      targetGroup: String(getValue_(row, map, 'Target Group') || ''),
+      expectedParticipants: String(getValue_(row, map, 'Expected Participants') || ''),
+      preferredPlace: String(getValue_(row, map, 'Preferred Place') || ''),
+      coordinatorName: String(getValue_(row, map, 'Coordinator Name') || ''),
+      coordinatorPosition: String(getValue_(row, map, 'Coordinator Position') || ''),
+      coordinatorPhone: String(getValue_(row, map, 'Coordinator Phone') || ''),
+      coordinatorEmail: String(getValue_(row, map, 'Coordinator Email') || ''),
+      additionalNotes: String(getValue_(row, map, 'Additional Notes') || ''),
+      status: String(getValue_(row, map, 'Status') || 'รอตรวจสอบ'),
+      adminNote: String(getValue_(row, map, 'Admin Note') || ''),
+      processedAt: String(getValue_(row, map, 'Processed At') || ''),
+      linkedCourseId: String(getValue_(row, map, 'Linked Course ID') || '')
+    });
+  });
+  requests.reverse();
+  return { success: true, requests: requests };
+}
+
+function updateTrainingRequest_(payload) {
+  return withScriptLock_(function () {
+    const sheets = getSheets_();
+    const sheet = sheets.requests;
+    const map = headerMap_(sheet);
+    const rowNumber = findRowByValue_(sheet, 'Request ID', payload.requestId);
+    if (rowNumber < 2) return { success: false, message: 'ไม่พบคำขอที่ต้องการแก้ไข' };
+    const row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const status = String(payload.status || '').trim();
+    const allowed = ['รอตรวจสอบ', 'อยู่ระหว่างพิจารณา', 'อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'];
+    if (allowed.indexOf(status) === -1) return { success: false, message: 'สถานะคำขอไม่ถูกต้อง' };
+    setValue_(row, map, 'Status', status);
+    setValue_(row, map, 'Admin Note', String(payload.adminNote || '').trim());
+    setValue_(row, map, 'Processed At', nowText_());
+    sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+    appendAudit_(sheets.audit, 'request_update', '', String(getValue_(row, map, 'School Name') || ''), String(payload.requestId), 'DONE', null);
+    return { success: true, message: 'อัปเดตสถานะคำขอเรียบร้อยแล้ว' };
+  });
+}
+
+function getTrainingRequestStatus(requestId, phone) {
+  try {
+    const sheets = getSheets_();
+    const sheet = sheets.requests;
+    const map = headerMap_(sheet);
+    const rowNumber = findRowByValue_(sheet, 'Request ID', requestId);
+    if (rowNumber < 2) return { success: false, message: 'ไม่พบรหัสคำขอ' };
+    const row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+    const storedPhone = String(getValue_(row, map, 'Coordinator Phone') || '').replace(/[\s-]/g, '');
+    const suppliedPhone = String(phone || '').replace(/[\s-]/g, '');
+    if (!suppliedPhone || storedPhone !== suppliedPhone) return { success: false, message: 'ข้อมูลยืนยันไม่ถูกต้อง' };
+    return {
+      success: true,
+      requestId: String(requestId),
+      schoolName: String(getValue_(row, map, 'School Name') || ''),
+      courseName: String(getValue_(row, map, 'Course Name') || ''),
+      status: String(getValue_(row, map, 'Status') || 'รอตรวจสอบ'),
+      adminNote: String(getValue_(row, map, 'Admin Note') || '')
+    };
+  } catch (err) {
+    return { success: false, message: safeError_(err) };
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Audit log
+// -----------------------------------------------------------------------------
+
+function appendAudit_(sheet, action, courseId, topic, requestId, state, before) {
+  const map = headerMap_(sheet);
+  const row = makeRow_(sheet, map, {
+    'Time': nowText_(),
+    'Action': action,
+    'Course ID': courseId || '',
+    'Topic': topic || '',
+    'Request ID': requestId || '',
+    'State': state || 'DONE',
+    'Before JSON': before ? JSON.stringify(before) : ''
+  });
+  sheet.appendRow(row);
+}
+
+function readAuditRows_(sheet) {
+  if (sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getDisplayValues();
+}
+
+function getAudit_() {
+  const sheets = getSheets_();
+  const rows = readAuditRows_(sheets.audit);
+  return { success: true, entries: rows.slice(-100).reverse() };
+}
+
+// -----------------------------------------------------------------------------
+// Optional legacy helpers (do not use these in the new index.html UI)
+// -----------------------------------------------------------------------------
 
 function verifyAdminPin(pin) {
-  return { success: ((pin || '').trim() === ADMIN_PIN) };
+  try { return { success: String(pin || '').trim() === getAdminPin_() }; }
+  catch (err) { return { success: false, message: safeError_(err) }; }
 }
 
-/**
- * บันทึกข้อมูลหลักสูตรลงในแท็บ Training Course (เพิ่มใหม่ หรือ อัปเดตแถวเดิม)
- */
+function getCourseCatalogLegacy() { return getCourseCatalog(); }
+
+
+// Compatibility for the older index.txt Apps Script page. The PIN is checked
+// on the server from Script Properties; no PIN is embedded in this backend.
 function saveAdminEntry(payload) {
-  try {
-    let ss;
-    try {
-      ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    } catch (e) {
-      ss = SpreadsheetApp.getActiveSpreadsheet();
-    }
-    if (!ss) throw new Error("ไม่สามารถเปิด Google Sheet ID: " + SPREADSHEET_ID);
-
-    const sheet = getCourseSheet(ss);
-
-    // ตรวจสอบแถวหัวตาราง
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(HEADERS);
-      sheet.getRange(1, 1, 1, HEADERS.length)
-           .setFontWeight('bold')
-           .setBackground('#0f172a')
-           .setFontColor('#ffffff');
-      sheet.setFrozenRows(1);
-    }
-
-    const timestamp = Utilities.formatDate(new Date(), "GMT+7", "dd/MM/yyyy HH:mm:ss");
-
-    const topic = (payload.topic || '').trim();
-    const target = (payload.target || '').trim();
-    const date = (payload.date || '').trim();
-    const type = (payload.type || 'online').trim();
-    const place = (payload.place || 'ออนไลน์ (Online)').trim();
-    const status = (payload.status || 'เปิดการอบรม').trim();
-
-    // รวม URL สำหรับ Link materials (2 ช่อง)
-    const matUrls = [];
-    if (payload.linkMaterial1 && payload.linkMaterial1.trim()) matUrls.push(payload.linkMaterial1.trim());
-    if (payload.linkMaterial2 && payload.linkMaterial2.trim()) matUrls.push(payload.linkMaterial2.trim());
-    if (matUrls.length === 0 && payload.linkMaterials) {
-      matUrls.push(payload.linkMaterials.trim());
-    }
-    const linkMaterials = matUrls.join('\n');
-
-    const linkRegistration = (payload.linkRegistration || '').trim();
-    const linkName = (payload.linkName || '').trim();
-    
-    let linkCertificated = (payload.linkCertificated || '').trim();
-    if (payload.hasCertificate === false || payload.hasCertificate === 'false' || linkCertificated === '-' || linkCertificated === 'none') {
-      linkCertificated = '';
-    }
-
-    const linkRecheck = (payload.linkRecheck || '').trim();
-    const linkPadlet = (payload.linkPadlet || payload.linkPadletSummary || '').trim();
-    const linkSummary = (payload.linkSummary || payload.linkTranscriptSummary || '').trim();
-
-    const rowValues = [
-      timestamp,
-      topic,
-      target,
-      date,
-      type,
-      place,
-      status,
-      linkMaterials,
-      linkRegistration,
-      linkName,
-      linkCertificated,
-      linkRecheck,
-      linkPadlet,
-      linkSummary
-    ];
-
-    // ตรวจสอบว่าเป็นการแก้ไขตาม rowId หรือ Topic เดิม
-    let targetRow = -1;
-    if (payload.rowId && parseInt(payload.rowId, 10) > 1) {
-      targetRow = parseInt(payload.rowId, 10);
-    } else if (payload.originalTopic) {
-      const data = sheet.getDataRange().getDisplayValues();
-      for (let i = 1; i < data.length; i++) {
-        if (data[i][1] && data[i][1].trim().toLowerCase() === payload.originalTopic.trim().toLowerCase()) {
-          targetRow = i + 1;
-          break;
-        }
-      }
-    }
-
-    if (targetRow > 1 && targetRow <= sheet.getLastRow()) {
-      sheet.getRange(targetRow, 1, 1, HEADERS.length).setValues([rowValues]);
-      SpreadsheetApp.flush();
-      return { success: true, message: `อัปเดตข้อมูลหลักสูตร "${topic}" ใน Google Sheet เรียบร้อยแล้ว` };
-    } else {
-      sheet.appendRow(rowValues);
-      SpreadsheetApp.flush();
-      return { success: true, message: `บันทึกหลักสูตรใหม่ "${topic}" ลง Google Sheet (tab Training Course) สำเร็จแล้ว` };
-    }
-
-  } catch (err) {
-    return { success: false, message: 'เกิดข้อผิดพลาดในการบันทึก: ' + err.toString() };
+  payload = payload || {};
+  if (!verifyAdminPin(payload.pin || payload.adminPin).success) {
+    return { success: false, message: 'ไม่มีสิทธิ์บันทึกข้อมูล' };
   }
+  return saveCourse_(payload);
 }
 
-/**
- * ลบหลักสูตร
- */
 function deleteAdminEntry(payload) {
-  try {
-    let ss;
-    try {
-      ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    } catch (e) {
-      ss = SpreadsheetApp.getActiveSpreadsheet();
-    }
-    if (!ss) return { success: false, message: 'ไม่พบตารางข้อมูล' };
-
-    const sheet = getCourseSheet(ss);
-    const topic = (payload.topic || '').trim();
-    const data = sheet.getDataRange().getDisplayValues();
-
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][1] && data[i][1].trim().toLowerCase() === topic.toLowerCase()) {
-        sheet.deleteRow(i + 1);
-        SpreadsheetApp.flush();
-        return { success: true, message: `ลบหลักสูตร "${topic}" เรียบร้อยแล้ว` };
-      }
-    }
-
-    return { success: false, message: 'ไม่พบหลักสูตรที่ต้องการลบ' };
-  } catch (err) {
-    return { success: false, message: err.toString() };
+  payload = payload || {};
+  if (!verifyAdminPin(payload.pin || payload.adminPin).success) {
+    return { success: false, message: 'ไม่มีสิทธิ์ลบข้อมูล' };
   }
+  return softDeleteCourse_(payload);
 }
