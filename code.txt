@@ -50,6 +50,7 @@ function doGet(e) {
   const action = e && e.parameter ? String(e.parameter.action || '') : '';
   if (action === 'getData') return jsonOutput_(getTrainingPortalData());
   if (action === 'getCatalog') return jsonOutput_(getCourseCatalog());
+  if (action === 'getRequestDashboard') return jsonOutput_(getPublicTrainingRequestDashboard());
   if (action === 'getRequestStatus') {
     return jsonOutput_(getTrainingRequestStatus(e.parameter.requestId, e.parameter.phone));
   }
@@ -71,6 +72,8 @@ function doPost(e) {
       result = submitTrainingRequest(payload);
     } else if (action === 'getRequestStatus') {
       result = getTrainingRequestStatus(payload.requestId, payload.phone);
+    } else if (action === 'getRequestDashboard') {
+      result = getPublicTrainingRequestDashboard();
     } else {
       result = adminAction(payload);
     }
@@ -91,6 +94,35 @@ function parsePostPayload_(e) {
     catch (err) { return e.parameter || {}; }
   }
   return e && e.parameter ? e.parameter : {};
+}
+
+// Short-lived script cache: reduces repeat Sheet reads while keeping the portal current.
+const PORTAL_CACHE_KEYS = [
+  'TRAINING_PORTAL_COURSES_V1',
+  'TRAINING_PORTAL_CATALOG_PUBLIC_V1',
+  'TRAINING_PORTAL_CATALOG_ADMIN_V1',
+  'TRAINING_PORTAL_REQUESTS_ADMIN_V1',
+  'TRAINING_PORTAL_REQUESTS_PUBLIC_V1'
+];
+
+function getPortalCache_(key) {
+  try {
+    const value = CacheService.getScriptCache().get(key);
+    return value ? JSON.parse(value) : null;
+  } catch (err) { return null; }
+}
+
+function putPortalCache_(key, value, seconds) {
+  try {
+    const json = JSON.stringify(value);
+    // Script Cache has a per-item size limit; skip oversized responses safely.
+    if (json.length <= 90000) CacheService.getScriptCache().put(key, json, seconds || 15);
+  } catch (err) { /* Cache is an optimization; never fail the underlying request. */ }
+}
+
+function clearTrainingPortalCaches_() {
+  try { CacheService.getScriptCache().removeAll(PORTAL_CACHE_KEYS); }
+  catch (err) { /* Cache invalidation must not interrupt a successful Sheet write. */ }
 }
 
 // -----------------------------------------------------------------------------
@@ -297,6 +329,8 @@ function adminAction(payload) {
 // -----------------------------------------------------------------------------
 
 function getTrainingPortalData() {
+  const cached = getPortalCache_('TRAINING_PORTAL_COURSES_V1');
+  if (cached) return cached;
   try {
     const sheets = getSheets_();
     const sheet = sheets.courses;
@@ -347,7 +381,9 @@ function getTrainingPortalData() {
       }
     }
 
-    return { success: true, courses: courses, defaultCertUrl: DEFAULT_CERT_URL };
+    const result = { success: true, courses: courses, defaultCertUrl: DEFAULT_CERT_URL };
+    putPortalCache_('TRAINING_PORTAL_COURSES_V1', result, 15);
+    return result;
   } catch (err) {
     return { success: false, message: safeError_(err), courses: [] };
   }
@@ -424,6 +460,7 @@ function saveCourse_(payload) {
     SpreadsheetApp.flush();
 
     appendAudit_(sheets.audit, rowNumber >= 2 ? 'update' : 'create', courseId, topic, requestId, 'DONE', before);
+    clearTrainingPortalCaches_();
     return {
       success: true,
       courseId: courseId,
@@ -451,6 +488,7 @@ function softDeleteCourse_(payload) {
     setValue_(row, map, 'Save Request ID', requestId);
     sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
     appendAudit_(sheets.audit, 'delete', courseId, topic, requestId, 'DONE', before);
+    clearTrainingPortalCaches_();
     return { success: true, message: 'ย้ายหลักสูตรลงถังขยะแล้ว' };
   });
 }
@@ -471,6 +509,7 @@ function updateCourseStatus_(payload) {
     setValue_(row, map, 'Save Request ID', String(payload.requestId || newId_()));
     sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
     appendAudit_(sheets.audit, 'status', String(payload.courseId), topic, String(payload.requestId || ''), 'DONE', before);
+    clearTrainingPortalCaches_();
     return { success: true, message: 'เปลี่ยนสถานะหลักสูตรเรียบร้อยแล้ว' };
   });
 }
@@ -510,6 +549,7 @@ function restoreCourse_(payload) {
     setValue_(row, map, 'Save Request ID', String(payload.requestId || newId_()));
     sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
     appendAudit_(sheets.audit, 'restore', String(payload.courseId), topic, String(payload.requestId || ''), 'DONE', before);
+    clearTrainingPortalCaches_();
     return { success: true, message: 'กู้คืนหลักสูตรเรียบร้อยแล้ว' };
   });
 }
@@ -574,12 +614,21 @@ function catalogRows_(includeInactive) {
 }
 
 function getCourseCatalog() {
-  try { return { success: true, courses: catalogRows_(false) }; }
-  catch (err) { return { success: false, message: safeError_(err), courses: [] }; }
+  const cached = getPortalCache_('TRAINING_PORTAL_CATALOG_PUBLIC_V1');
+  if (cached) return cached;
+  try {
+    const result = { success: true, courses: catalogRows_(false) };
+    putPortalCache_('TRAINING_PORTAL_CATALOG_PUBLIC_V1', result, 60);
+    return result;
+  } catch (err) { return { success: false, message: safeError_(err), courses: [] }; }
 }
 
 function getCatalogForAdmin_() {
-  return { success: true, courses: catalogRows_(true) };
+  const cached = getPortalCache_('TRAINING_PORTAL_CATALOG_ADMIN_V1');
+  if (cached) return cached;
+  const result = { success: true, courses: catalogRows_(true) };
+  putPortalCache_('TRAINING_PORTAL_CATALOG_ADMIN_V1', result, 30);
+  return result;
 }
 
 function saveCatalogItem_(payload) {
@@ -615,6 +664,7 @@ function saveCatalogItem_(payload) {
     Object.keys(fields).forEach(function (key) { setValue_(row, map, key, fields[key]); });
     if (rowNumber >= 2) sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
     else sheet.appendRow(row);
+    clearTrainingPortalCaches_();
     return { success: true, message: 'บันทึกรายการหลักสูตรเรียบร้อยแล้ว', id: id };
   });
 }
@@ -690,6 +740,7 @@ function submitTrainingRequest(payload) {
       });
       sheets.requests.appendRow(row);
       appendAudit_(sheets.audit, 'school_request', '', schoolName + ' / ' + courseName, requestId, 'DONE', null);
+      clearTrainingPortalCaches_();
       return { success: true, requestId: requestId, message: 'ส่งความประสงค์เรียบร้อยแล้ว' };
     });
   } catch (err) {
@@ -697,7 +748,45 @@ function submitTrainingRequest(payload) {
   }
 }
 
+// Public dashboard returns only the six non-contact fields requested for display.
+// It intentionally excludes request IDs, contact details, notes, and other private fields.
+function getPublicTrainingRequestDashboard() {
+  const cached = getPortalCache_('TRAINING_PORTAL_REQUESTS_PUBLIC_V1');
+  if (cached) return cached;
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEET_REQUESTS);
+    if (!sheet || sheet.getLastRow() < 2) {
+      const empty = { success: true, requests: [], updatedAt: nowText_() };
+      putPortalCache_('TRAINING_PORTAL_REQUESTS_PUBLIC_V1', empty, 20);
+      return empty;
+    }
+    const map = headerMap_(sheet);
+    const width = sheet.getLastColumn();
+    const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues();
+    const requests = [];
+    rows.forEach(function (row) {
+      if (!String(getValue_(row, map, 'Request ID') || '').trim()) return;
+      requests.push({
+        courseName: String(getValue_(row, map, 'Course Name') || getValue_(row, map, 'Other Course Name') || 'ไม่ระบุหลักสูตร'),
+        schoolName: String(getValue_(row, map, 'School Name') || ''),
+        startDate: String(getValue_(row, map, 'Preferred Start Date') || ''),
+        endDate: String(getValue_(row, map, 'Preferred End Date') || ''),
+        trainingType: String(getValue_(row, map, 'Training Type') || ''),
+        status: String(getValue_(row, map, 'Status') || 'รอตรวจสอบ')
+      });
+    });
+    requests.reverse();
+    const result = { success: true, requests: requests, updatedAt: nowText_() };
+    putPortalCache_('TRAINING_PORTAL_REQUESTS_PUBLIC_V1', result, 20);
+    return result;
+  } catch (err) {
+    return { success: false, message: safeError_(err), requests: [] };
+  }
+}
+
 function getRequestsForAdmin_() {
+  const cached = getPortalCache_('TRAINING_PORTAL_REQUESTS_ADMIN_V1');
+  if (cached) return cached;
   const sheets = getSheets_();
   const sheet = sheets.requests;
   const map = headerMap_(sheet);
@@ -734,7 +823,9 @@ function getRequestsForAdmin_() {
     });
   });
   requests.reverse();
-  return { success: true, requests: requests };
+  const result = { success: true, requests: requests };
+  putPortalCache_('TRAINING_PORTAL_REQUESTS_ADMIN_V1', result, 12);
+  return result;
 }
 
 function updateTrainingRequest_(payload) {
@@ -753,6 +844,7 @@ function updateTrainingRequest_(payload) {
     setValue_(row, map, 'Processed At', nowText_());
     sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
     appendAudit_(sheets.audit, 'request_update', '', String(getValue_(row, map, 'School Name') || ''), String(payload.requestId), 'DONE', null);
+    clearTrainingPortalCaches_();
     return { success: true, message: 'อัปเดตสถานะคำขอเรียบร้อยแล้ว' };
   });
 }
