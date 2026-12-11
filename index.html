@@ -302,6 +302,61 @@
   </div>
 </section>
 
+  <!-- ==================== PUBLIC SCHOOL REQUEST DASHBOARD ==================== -->
+  <section id="schoolRequestDashboardSection" class="bg-white border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-chart-column text-emerald-700"></i>
+            ภาพรวมคำขอจัดอบรมจากโรงเรียนและสถานศึกษา
+          </h2>
+          <p class="text-xs text-slate-500 mt-1">สรุปสถานะคำขอเพื่อให้สถานศึกษาติดตามภาพรวมการดำเนินงานได้</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="schoolRequestDashboardUpdated" class="text-[11px] text-slate-400">กำลังเตรียมข้อมูล...</span>
+          <button type="button" id="schoolRequestDashboardRefresh" onclick="loadPublicTrainingDashboard(true)"
+            class="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition flex items-center gap-2">
+            <i class="fa-solid fa-rotate" id="schoolRequestDashboardRefreshIcon"></i> รีเฟรชข้อมูล
+          </button>
+        </div>
+      </div>
+
+      <div id="schoolRequestDashboardMetrics" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><p class="text-[11px] text-slate-500">คำขอทั้งหมด</p><p class="text-2xl font-bold text-slate-800" id="srDashTotal">—</p></div>
+        <div class="rounded-xl border border-amber-100 bg-amber-50 p-3"><p class="text-[11px] text-amber-800">รอตรวจสอบ</p><p class="text-2xl font-bold text-amber-700" id="srDashWaiting">—</p></div>
+        <div class="rounded-xl border border-blue-100 bg-blue-50 p-3"><p class="text-[11px] text-blue-800">อยู่ระหว่างพิจารณา</p><p class="text-2xl font-bold text-blue-700" id="srDashReviewing">—</p></div>
+        <div class="rounded-xl border border-emerald-100 bg-emerald-50 p-3"><p class="text-[11px] text-emerald-800">อนุมัติ / จัดกำหนดการ</p><p class="text-2xl font-bold text-emerald-700" id="srDashApproved">—</p></div>
+        <div class="rounded-xl border border-rose-100 bg-rose-50 p-3 col-span-2 sm:col-span-1"><p class="text-[11px] text-rose-800">ไม่อนุมัติ / ยกเลิก</p><p class="text-2xl font-bold text-rose-700" id="srDashRejected">—</p></div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 overflow-hidden bg-white">
+        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div><h3 class="text-sm font-bold text-slate-800">ทะเบียนสรุปคำขออบรม</h3><p class="text-[11px] text-slate-500 mt-0.5">เรียงรายการคำขอใหม่ล่าสุดก่อน</p></div>
+          <span id="schoolRequestDashboardCount" class="text-[11px] text-slate-500">0 รายการ</span>
+        </div>
+        <div class="overflow-x-auto max-h-[520px] custom-scroll">
+          <table class="min-w-[820px] w-full text-xs text-left">
+            <thead class="sticky top-0 z-10 bg-slate-100 text-slate-600">
+              <tr>
+                <th class="px-3 py-3 text-center font-bold w-16">ลำดับที่</th>
+                <th class="px-3 py-3 font-bold min-w-[220px]">ชื่อหลักสูตร</th>
+                <th class="px-3 py-3 font-bold min-w-[180px]">โรงเรียน</th>
+                <th class="px-3 py-3 font-bold min-w-[150px]">วันเดือนปี</th>
+                <th class="px-3 py-3 font-bold min-w-[100px]">รูปแบบ</th>
+                <th class="px-3 py-3 font-bold min-w-[190px]">สถานะการจัด</th>
+              </tr>
+            </thead>
+            <tbody id="schoolRequestDashboardRows" class="divide-y divide-slate-100">
+              <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">กำลังโหลดข้อมูลคำขอ...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 text-[10px] text-slate-400">แสดงเฉพาะชื่อหลักสูตร สถานศึกษา วันที่ รูปแบบ และสถานะ ไม่แสดงข้อมูลส่วนบุคคลของผู้ประสานงาน</div>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== ADMIN ACTION BAR ==================== -->
   <div id="adminStatusBar" class="hidden bg-slate-900 text-white border-b border-slate-800 shadow-md">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -1113,10 +1168,29 @@
       updateGoogleMapEmbed(placeInput.value);
     }
 
+    let courseDataRequestPromise = null;
+    let hasLoadedCourseData = false;
     async function fetchData() {
-      document.getElementById('loading').classList.remove('hidden');
-      try { const res = isGasEnvironment() ? await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getTrainingPortalData()) : await (await fetch(gasApiUrl+'?action=getData&t='+Date.now())).json(); renderData(res); }
-      catch(e){renderData({success:false,message:'เชื่อมต่อ API ไม่สำเร็จ กรุณาตรวจสอบ Deployment'});}
+      if (courseDataRequestPromise) return courseDataRequestPromise;
+      const loading = document.getElementById('loading');
+      if (!hasLoadedCourseData && loading) loading.classList.remove('hidden');
+      courseDataRequestPromise = (async () => {
+        try {
+          const res = isGasEnvironment()
+            ? await new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getTrainingPortalData())
+            : await (await fetch(gasApiUrl + '?action=getData&t=' + Date.now(), { cache: 'no-store' })).json();
+          if (res && res.success) hasLoadedCourseData = true;
+          renderData(res);
+          return res;
+        } catch (e) {
+          renderData({ success: false, message: 'เชื่อมต่อ API ไม่สำเร็จ กรุณาตรวจสอบ Deployment' });
+          return null;
+        } finally {
+          if (loading) loading.classList.add('hidden');
+          courseDataRequestPromise = null;
+        }
+      })();
+      return courseDataRequestPromise;
     }
 
     function renderData(res) {
@@ -1610,6 +1684,14 @@
 // ============================================================================
 
 let schoolRequestAdminCache = [];
+let schoolRequestAdminCacheLoaded = false;
+let schoolCatalogAdminCache = [];
+let schoolCatalogAdminCacheLoaded = false;
+let schoolRequestCatalogCache = null;
+let schoolRequestCatalogCacheAt = 0;
+let publicTrainingDashboardCache = [];
+let publicTrainingDashboardPromise = null;
+let publicTrainingDashboardLastLoaded = 0;
 
 function schoolRequestField(label, id, type, placeholder, required) {
   return '<label class="block text-xs font-semibold text-slate-700">' +
@@ -1645,20 +1727,134 @@ async function schoolRequestPublicApi(payload) {
   return await response.json();
 }
 
-async function schoolRequestGetCatalog() {
-  if (isGasEnvironment()) {
-    return new Promise((resolve, reject) => {
-      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getCourseCatalog();
-    });
+async function schoolRequestGetCatalog(force = false) {
+  const now = Date.now();
+  if (!force && schoolRequestCatalogCache && now - schoolRequestCatalogCacheAt < 60000) {
+    return schoolRequestCatalogCache;
   }
 
+  let result;
+  if (isGasEnvironment()) {
+    result = await new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getCourseCatalog();
+    });
+  } else {
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasApiUrl)) {
+      throw new Error('URL ของ Google Apps Script ไม่ถูกต้อง');
+    }
+    const response = await fetch(gasApiUrl + '?action=getCatalog&t=' + now, { cache: 'no-store' });
+    if (!response.ok) throw new Error('โหลดรายการหลักสูตรไม่สำเร็จ');
+    result = await response.json();
+  }
+  if (result && result.success) {
+    schoolRequestCatalogCache = result;
+    schoolRequestCatalogCacheAt = now;
+  }
+  return result;
+}
+
+async function schoolRequestGetDashboard() {
+  if (isGasEnvironment()) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getPublicTrainingRequestDashboard();
+    });
+  }
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasApiUrl)) {
     throw new Error('URL ของ Google Apps Script ไม่ถูกต้อง');
   }
-
-  const response = await fetch(gasApiUrl + '?action=getCatalog&t=' + Date.now());
-  if (!response.ok) throw new Error('โหลดรายการหลักสูตรไม่สำเร็จ');
+  const response = await fetch(gasApiUrl + '?action=getRequestDashboard&t=' + Date.now(), { cache: 'no-store' });
+  if (!response.ok) throw new Error('โหลด Dashboard คำขออบรมไม่สำเร็จ');
   return await response.json();
+}
+
+function publicRequestDateLabel(startDate, endDate) {
+  const format = value => {
+    const raw = String(value || '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? formatThaiDateString(raw) : (raw || '-');
+  };
+  const start = format(startDate);
+  const end = endDate ? format(endDate) : '';
+  return end && end !== start ? start + ' – ' + end : start;
+}
+
+function publicRequestStatusBadge(status) {
+  const value = String(status || 'รอตรวจสอบ');
+  let cls = 'bg-slate-100 text-slate-700 border-slate-200';
+  if (value === 'รอตรวจสอบ') cls = 'bg-amber-50 text-amber-800 border-amber-200';
+  else if (value === 'อยู่ระหว่างพิจารณา') cls = 'bg-blue-50 text-blue-800 border-blue-200';
+  else if (value === 'อนุมัติ / เตรียมจัดอบรม') cls = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  else if (value === 'จัดกำหนดการอบรมแล้ว') cls = 'bg-teal-50 text-teal-800 border-teal-200';
+  else if (value === 'ไม่อนุมัติ / ยกเลิก') cls = 'bg-rose-50 text-rose-800 border-rose-200';
+  return '<span class="inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold ' + cls + '">' + escapeHtml(value) + '</span>';
+}
+
+function renderPublicTrainingDashboard(requests) {
+  const rows = Array.isArray(requests) ? requests : [];
+  const count = status => rows.filter(item => String(item.status || 'รอตรวจสอบ') === status).length;
+  const approved = rows.filter(item => ['อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว'].includes(String(item.status || ''))).length;
+  document.getElementById('srDashTotal').textContent = rows.length;
+  document.getElementById('srDashWaiting').textContent = count('รอตรวจสอบ');
+  document.getElementById('srDashReviewing').textContent = count('อยู่ระหว่างพิจารณา');
+  document.getElementById('srDashApproved').textContent = approved;
+  document.getElementById('srDashRejected').textContent = count('ไม่อนุมัติ / ยกเลิก');
+  document.getElementById('schoolRequestDashboardCount').textContent = rows.length.toLocaleString('th-TH') + ' รายการ';
+
+  const target = document.getElementById('schoolRequestDashboardRows');
+  if (!rows.length) {
+    target.innerHTML = '<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400"><i class="fa-regular fa-folder-open text-2xl mb-2 block"></i>ยังไม่มีคำขออบรมจากสถานศึกษา</td></tr>';
+    return;
+  }
+
+  target.innerHTML = rows.map((item, index) => {
+    const course = item.courseName || 'ไม่ระบุหลักสูตร';
+    const school = item.schoolName || '-';
+    const date = publicRequestDateLabel(item.startDate, item.endDate);
+    const type = schoolRequestTypeLabel(item.trainingType);
+    return '<tr class="hover:bg-emerald-50/40 transition-colors">' +
+      '<td class="px-3 py-3 text-center text-slate-500 font-semibold tabular-nums">' + (index + 1) + '</td>' +
+      '<td class="px-3 py-3 text-slate-800 font-semibold whitespace-normal">' + escapeHtml(course) + '</td>' +
+      '<td class="px-3 py-3 text-slate-700 whitespace-normal">' + escapeHtml(school) + '</td>' +
+      '<td class="px-3 py-3 text-slate-600 whitespace-nowrap">' + escapeHtml(date) + '</td>' +
+      '<td class="px-3 py-3"><span class="inline-flex rounded-lg bg-slate-100 px-2 py-1 text-slate-700 font-medium">' + escapeHtml(type) + '</span></td>' +
+      '<td class="px-3 py-3">' + publicRequestStatusBadge(item.status) + '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+async function loadPublicTrainingDashboard(force = false) {
+  const updated = document.getElementById('schoolRequestDashboardUpdated');
+  const icon = document.getElementById('schoolRequestDashboardRefreshIcon');
+  if (publicTrainingDashboardPromise) return publicTrainingDashboardPromise;
+  if (!force && publicTrainingDashboardLastLoaded && Date.now() - publicTrainingDashboardLastLoaded < 30000) {
+    renderPublicTrainingDashboard(publicTrainingDashboardCache);
+    return publicTrainingDashboardCache;
+  }
+
+  icon?.classList.add('fa-spin');
+  publicTrainingDashboardPromise = (async () => {
+    try {
+      const response = await schoolRequestGetDashboard();
+      if (!response || !response.success) throw new Error(response?.message || 'ไม่สามารถโหลดข้อมูล Dashboard ได้');
+      publicTrainingDashboardCache = response.requests || [];
+      publicTrainingDashboardLastLoaded = Date.now();
+      renderPublicTrainingDashboard(publicTrainingDashboardCache);
+      if (updated) updated.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+      return publicTrainingDashboardCache;
+    } catch (error) {
+      if (!publicTrainingDashboardLastLoaded) {
+        document.getElementById('schoolRequestDashboardRows').innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-rose-600">โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชอีกครั้ง</td></tr>';
+        if (updated) updated.textContent = 'ไม่สามารถเชื่อมต่อข้อมูลได้';
+      } else if (updated) {
+        updated.textContent = 'แสดงข้อมูลล่าสุดที่โหลดได้';
+      }
+      console.warn('Public training dashboard:', error);
+      return null;
+    } finally {
+      icon?.classList.remove('fa-spin');
+      publicTrainingDashboardPromise = null;
+    }
+  })();
+  return publicTrainingDashboardPromise;
 }
 
 // ---------------------------------------------------------------------------
@@ -1821,6 +2017,7 @@ async function openTrainingRequestForm() {
     });
 
     if (result.isConfirmed && result.value?.requestId) {
+      loadPublicTrainingDashboard(true);
       await Swal.fire({
         icon: 'success',
         title: 'ส่งความประสงค์เรียบร้อยแล้ว',
@@ -1933,14 +2130,22 @@ function filterSchoolRequestsAdmin() {
   renderSchoolRequestAdminList(filtered);
 }
 
-async function openTrainingRequestsAdmin() {
+async function openTrainingRequestsAdmin(useCache = false) {
   if (!currentAdminPin) {
     Swal.fire('กรุณาเข้าสู่ระบบผู้ดูแลก่อน');
     return;
   }
 
   try {
-    const response = await adminApi({ action: 'requestsList' });
+    let response;
+    if (useCache && schoolRequestAdminCacheLoaded) {
+      response = { success: true, requests: schoolRequestAdminCache };
+    } else {
+      response = await adminApi({ action: 'requestsList' });
+      if (!response || !response.success) throw new Error(response?.message || 'โหลดคำขอไม่สำเร็จ');
+      schoolRequestAdminCache = response.requests || [];
+      schoolRequestAdminCacheLoaded = true;
+    }
     if (!response || !response.success) throw new Error(response?.message || 'โหลดคำขอไม่สำเร็จ');
 
     schoolRequestAdminCache = response.requests || [];
@@ -2014,8 +2219,16 @@ async function reviewSchoolTrainingRequest(encoded) {
     });
     if (!response || !response.success) throw new Error(response?.message || 'บันทึกสถานะไม่สำเร็จ');
 
-    await Swal.fire({ icon: 'success', title: 'บันทึกผลแล้ว', text: response.message, timer: 1200, showConfirmButton: false });
-    await openTrainingRequestsAdmin();
+    const cachedRequest = schoolRequestAdminCache.find(x => x.requestId === item.requestId);
+    if (cachedRequest) {
+      cachedRequest.status = result.value.status;
+      cachedRequest.adminNote = result.value.adminNote;
+      cachedRequest.processedAt = new Date().toLocaleString('th-TH');
+    }
+    schoolRequestAdminCacheLoaded = true;
+    loadPublicTrainingDashboard(true);
+    await Swal.fire({ icon: 'success', title: 'บันทึกผลแล้ว', text: response.message, timer: 900, showConfirmButton: false });
+    await openTrainingRequestsAdmin(true);
   } catch (error) {
     Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message || 'กรุณาลองใหม่' });
   }
@@ -2024,17 +2237,26 @@ async function reviewSchoolTrainingRequest(encoded) {
 // ---------------------------------------------------------------------------
 // หน้าผู้ดูแล: เพิ่ม / แก้ไข / เปิด-ปิดรายการหลักสูตรใน Dropdown
 // ---------------------------------------------------------------------------
-async function openCatalogAdmin() {
+async function openCatalogAdmin(useCache = false) {
   if (!currentAdminPin) {
     Swal.fire('กรุณาเข้าสู่ระบบผู้ดูแลก่อน');
     return;
   }
 
   try {
-    const response = await adminApi({ action: 'catalogList' });
+    let response;
+    if (useCache && schoolCatalogAdminCacheLoaded) {
+      response = { success: true, courses: schoolCatalogAdminCache };
+    } else {
+      response = await adminApi({ action: 'catalogList' });
+      if (!response || !response.success) throw new Error(response?.message || 'โหลดรายการหลักสูตรไม่สำเร็จ');
+      schoolCatalogAdminCache = response.courses || [];
+      schoolCatalogAdminCacheLoaded = true;
+    }
     if (!response || !response.success) throw new Error(response?.message || 'โหลดรายการหลักสูตรไม่สำเร็จ');
 
     const items = response.courses || [];
+    schoolCatalogAdminCache = items;
     const rows = items.length ? items.map(item =>
       '<div class="border rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">' +
         '<div class="min-w-0"><p class="font-semibold text-sm">' + escapeHtml(item.name) + '</p>' +
@@ -2065,38 +2287,59 @@ async function openCatalogAdmin() {
 
 async function editSchoolCatalogItem(encoded) {
   const item = encoded ? JSON.parse(decodeURIComponent(encoded)) :
-    { id: '', name: '', category: '', description: '', target: '', active: true, sortOrder: 9999 };
+    { id: '', name: '', category: '', description: '', target: '', active: true, sortOrder: 0 };
+  const nextSortOrder = Math.max(0, ...schoolCatalogAdminCache.map(x => Number(x.sortOrder) || 0)) + 1;
+  const categories = [...new Set(schoolCatalogAdminCache.map(x => String(x.category || '').trim()).filter(Boolean))];
+  const targets = [...new Set(schoolCatalogAdminCache.map(x => String(x.target || '').trim()).filter(Boolean))];
+  if (item.category && !categories.includes(item.category)) categories.push(item.category);
+  if (item.target && !targets.includes(item.target)) targets.push(item.target);
+  const makeOptions = (values, current) =>
+    '<option value="">เลือกจากรายการ</option>' +
+    values.map(value => '<option value="' + escapeHtml(value) + '" ' + (value === current ? 'selected' : '') + '>' + escapeHtml(value) + '</option>').join('') +
+    '<option value="__custom__">＋ เพิ่มรายการใหม่</option>';
 
   const result = await Swal.fire({
     title: item.id ? 'แก้ไขรายการหลักสูตร' : 'เพิ่มรายการหลักสูตร',
     html: '<div class="text-left space-y-3">' +
       schoolRequestField('ชื่อหลักสูตร', 'srCatalogName', 'text', 'ชื่อหลักสูตรที่โรงเรียนจะเลือก', true) +
-      schoolRequestField('หมวดหมู่', 'srCatalogCategory', 'text', 'เช่น การจัดการเรียนรู้ / เทคโนโลยี', false) +
+      '<label class="block text-xs font-semibold">หมวดหมู่<select id="srCatalogCategory" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm">' + makeOptions(categories, item.category) + '</select><input id="srCatalogCategoryCustom" type="text" class="hidden mt-2 w-full rounded-xl border px-3 py-2 text-sm" placeholder="ระบุหมวดหมู่ใหม่"></label>' +
       '<label class="block text-xs font-semibold">รายละเอียดหลักสูตร<textarea id="srCatalogDescription" rows="3" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm" placeholder="คำอธิบายสั้น ๆ"></textarea></label>' +
-      schoolRequestField('กลุ่มเป้าหมายเบื้องต้น', 'srCatalogTarget', 'text', 'เช่น ผู้บริหาร ครู และบุคลากร', false) +
-      schoolRequestField('ลำดับการแสดงผล', 'srCatalogSort', 'number', 'ตัวเลขน้อยแสดงก่อน', false) +
+      '<label class="block text-xs font-semibold">กลุ่มเป้าหมายเบื้องต้น<select id="srCatalogTarget" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm">' + makeOptions(targets, item.target) + '</select><input id="srCatalogTargetCustom" type="text" class="hidden mt-2 w-full rounded-xl border px-3 py-2 text-sm" placeholder="ระบุกลุ่มเป้าหมายใหม่"></label>' +
+      '<label class="block text-xs font-semibold">ลำดับการแสดงผล<input id="srCatalogSort" type="number" min="1" value="' + (item.id ? (Number(item.sortOrder) || nextSortOrder) : nextSortOrder) + '" ' + (item.id ? '' : 'readonly') + ' class="mt-1 w-full rounded-xl border px-3 py-2 text-sm ' + (item.id ? '' : 'bg-slate-100 text-slate-500') + '">' +
+      (item.id ? '<span class="text-[10px] text-slate-400">แก้ไขลำดับได้ตามต้องการ</span>' : '<span class="text-[10px] text-emerald-700">ระบบกำหนดเป็นลำดับล่าสุดอัตโนมัติ สามารถแก้ไขภายหลังได้</span>') + '</label>' +
       '<label class="flex items-center gap-2 text-sm"><input id="srCatalogActive" type="checkbox" ' + (item.active ? 'checked' : '') + '> เปิดใช้งานในรายการ Dropdown</label>' +
       '</div>',
     didOpen: () => {
       document.getElementById('srCatalogName').value = item.name || '';
-      document.getElementById('srCatalogCategory').value = item.category || '';
       document.getElementById('srCatalogDescription').value = item.description || '';
-      document.getElementById('srCatalogTarget').value = item.target || '';
-      document.getElementById('srCatalogSort').value = item.sortOrder || 9999;
+      document.getElementById('srCatalogActive').checked = item.active !== false;
+      const categorySelect = document.getElementById('srCatalogCategory');
+      const targetSelect = document.getElementById('srCatalogTarget');
+      const categoryCustom = document.getElementById('srCatalogCategoryCustom');
+      const targetCustom = document.getElementById('srCatalogTargetCustom');
+      const toggleCustom = (select, input) => input.classList.toggle('hidden', select.value !== '__custom__');
+      categorySelect.addEventListener('change', () => toggleCustom(categorySelect, categoryCustom));
+      targetSelect.addEventListener('change', () => toggleCustom(targetSelect, targetCustom));
     },
     showCancelButton: true,
     confirmButtonText: 'บันทึกหลักสูตร',
     cancelButtonText: 'ยกเลิก',
     preConfirm: () => {
       const name = document.getElementById('srCatalogName').value.trim();
+      const categorySelect = document.getElementById('srCatalogCategory').value;
+      const targetSelect = document.getElementById('srCatalogTarget').value;
+      const category = categorySelect === '__custom__' ? document.getElementById('srCatalogCategoryCustom').value.trim() : categorySelect;
+      const target = targetSelect === '__custom__' ? document.getElementById('srCatalogTargetCustom').value.trim() : targetSelect;
       if (!name) return Swal.showValidationMessage('กรุณาระบุชื่อหลักสูตร'), false;
+      if (categorySelect === '__custom__' && !category) return Swal.showValidationMessage('กรุณาระบุหมวดหมู่ใหม่'), false;
+      if (targetSelect === '__custom__' && !target) return Swal.showValidationMessage('กรุณาระบุกลุ่มเป้าหมายใหม่'), false;
       return {
         id: item.id || '',
         name,
-        category: document.getElementById('srCatalogCategory').value.trim(),
+        category,
         description: document.getElementById('srCatalogDescription').value.trim(),
-        target: document.getElementById('srCatalogTarget').value.trim(),
-        sortOrder: Number(document.getElementById('srCatalogSort').value || 9999),
+        target,
+        sortOrder: item.id ? Number(document.getElementById('srCatalogSort').value || nextSortOrder) : nextSortOrder,
         active: document.getElementById('srCatalogActive').checked
       };
     }
@@ -2108,8 +2351,15 @@ async function editSchoolCatalogItem(encoded) {
     const response = await adminApi(Object.assign({ action: 'catalogSave' }, result.value));
     if (!response || !response.success) throw new Error(response?.message || 'บันทึกรายการหลักสูตรไม่สำเร็จ');
 
-    await Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 1000, showConfirmButton: false });
-    await openCatalogAdmin();
+    const savedItem = Object.assign({}, result.value, { id: response.id || result.value.id });
+    const existingIndex = schoolCatalogAdminCache.findIndex(x => x.id === savedItem.id);
+    if (existingIndex >= 0) schoolCatalogAdminCache[existingIndex] = savedItem;
+    else schoolCatalogAdminCache.push(savedItem);
+    schoolCatalogAdminCache.sort((a, b) => (Number(a.sortOrder) || 9999) - (Number(b.sortOrder) || 9999));
+    schoolCatalogAdminCacheLoaded = true;
+    schoolRequestCatalogCache = null;
+    await Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 800, showConfirmButton: false });
+    await openCatalogAdmin(true);
   } catch (error) {
     Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message || 'กรุณาลองใหม่' });
   }
@@ -2124,13 +2374,30 @@ async function editSchoolCatalogItem(encoded) {
     async function openAdminModal(){
       if(currentAdminPin){try{await adminApi({action:'logout'});}catch(e){}logoutUI();return;}
       const result=await Swal.fire({title:'เข้าสู่ระบบผู้ดูแล',input:'password',showCancelButton:true,confirmButtonText:'เข้าสู่ระบบ',showLoaderOnConfirm:true,preConfirm:async password=>{try{const r=await adminApi({action:'login',password});if(!r.success)throw Error(r.message);return r.token;}catch(e){Swal.showValidationMessage(escapeHtml(e.message));return false;}}});
-      if(result.isConfirmed&&result.value){currentAdminPin=result.value;document.getElementById('adminStatusBar').classList.remove('hidden');document.getElementById('adminBtnLabel').innerText='ออกจากระบบ';await fetchData();}
+      if(result.isConfirmed&&result.value){currentAdminPin=result.value;document.getElementById('adminStatusBar').classList.remove('hidden');document.getElementById('adminBtnLabel').innerText='ออกจากระบบ';if(!hasLoadedCourseData)await fetchData();}
     }
     function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
     function safeUrl(v){try{const u=new URL(String(v));return ['http:','https:'].includes(u.protocol)?escapeHtml(u.href):'';}catch(e){return '';}}
     function encodeItem(v){return encodeURIComponent(JSON.stringify(v)).replace(/'/g,'%27');}
     function newRequest(){return crypto.randomUUID ? crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');}
-    async function adminMutation(action,c,status){if(!currentAdminPin||!c.courseId)return;try{const r=await adminApi({action,courseId:c.courseId,originalRequestId:c.saveRequestId||'',requestId:newRequest(),status});if(!r.success)throw Error(r.message);await fetchData();Swal.fire({icon:'success',title:'สำเร็จ',text:r.message});}catch(e){Swal.fire({icon:'error',title:'ไม่ยืนยันผล',text:e.message+' กรุณารีเฟรชเพื่อตรวจสอบ'});}}
+    async function adminMutation(action,c,status){
+      if(!currentAdminPin||!c.courseId)return;
+      try{
+        const r=await adminApi({action,courseId:c.courseId,originalRequestId:c.saveRequestId||'',requestId:newRequest(),status});
+        if(!r.success)throw Error(r.message);
+        if(action==='quickStatus'){
+          const local=allCoursesData.find(x=>x.courseId===c.courseId);
+          if(local)local.status=status;
+          renderData({success:true,courses:allCoursesData});
+        }else if(action==='deleteEntry'){
+          allCoursesData=allCoursesData.filter(x=>x.courseId!==c.courseId);
+          renderData({success:true,courses:allCoursesData});
+        }else{
+          await fetchData();
+        }
+        Swal.fire({icon:'success',title:'สำเร็จ',text:r.message,timer:1100,showConfirmButton:false});
+      }catch(e){Swal.fire({icon:'error',title:'ไม่ยืนยันผล',text:e.message+' กรุณารีเฟรชเพื่อตรวจสอบ'});}
+    }
     function duplicateCourse(encoded){editCourseEntry(encoded);editIdentity=null;document.getElementById('formRowId').value='';document.getElementById('formOriginalTopic').value='';document.getElementById('formTopic').value+=' (สำเนา)';document.getElementById('modalFormTitle').innerText='ทำสำเนาหลักสูตรใหม่ — ตรวจสอบวันและลิงก์ก่อนบันทึก';}
     async function quickStatus(encoded){const c=JSON.parse(decodeURIComponent(encoded));const status=['open','เปิดการอบรม'].includes(c.status)?'อบรมเสร็จแล้ว':'เปิดการอบรม';const q=await Swal.fire({title:'เปลี่ยนสถานะ?',text:c.topic+' → '+status,showCancelButton:true});if(q.isConfirmed)adminMutation('quickStatus',c,status);}
     async function openTrash(){try{const r=await adminApi({action:'trash'});if(!r.success)throw Error(r.message);if(!r.courses.length){Swal.fire('ถังขยะว่าง');return;}const q=await Swal.fire({title:'ถังขยะ — เลือกเพื่อกู้คืน',input:'select',inputOptions:Object.fromEntries(r.courses.map((c,i)=>[i,c.topic+' ('+c.deletedAt+')'])),showCancelButton:true,confirmButtonText:'กู้คืน'});if(q.isConfirmed)await adminMutation('restore',r.courses[Number(q.value)]);}catch(e){Swal.fire({icon:'error',text:e.message});}}
@@ -3762,7 +4029,9 @@ module.exports = QRCode;
     window.addEventListener('DOMContentLoaded', () => {
       initTime24Dropdowns();
       fetchData();
+      loadPublicTrainingDashboard();
       setInterval(()=>{if(!document.hidden&&document.getElementById("contentArea")&&!document.getElementById("contentArea").classList.contains("hidden"))renderCurrentPage();},60000);
+      setInterval(()=>{if(!document.hidden)loadPublicTrainingDashboard(true);},120000);
     });
   </script>
 </body>
