@@ -1,418 +1,3229 @@
-PATCH สำหรับ index.html (GitHub)
-================================
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบบริหารการจัดอบรม - นักเล่าเรื่อง ศธจ.เชียงใหม่</title>
+  
+  <!-- Fonts: Prompt & Sarabun for Academic Minimal Thai Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS & FontAwesome Icons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+  
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-ไฟล์ index.html ปัจจุบันยังมีระบบทะเบียนหลักสูตรเดิมอยู่ครบ ให้เพิ่มเฉพาะ 3 จุดด้านล่างนี้ ไม่ต้องลบโค้ดเดิม
-
-จุดที่ 1: เพิ่มปุ่มให้โรงเรียน
---------------------------------
-ค้นหาคำว่า:
-    <!-- Admin Portal Button -->
-
-วางโค้ดนี้ไว้ก่อนบรรทัดดังกล่าว:
-
-<button onclick="openTrainingRequestForm()" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-bold shadow-md transition flex items-center gap-1.5 active:scale-95" title="โรงเรียนแจ้งความประสงค์เข้ารับการอบรม">
-  <i class="fa-solid fa-school"></i>
-  <span class="hidden lg:inline">โรงเรียนแจ้งความประสงค์</span>
-  <span class="lg:hidden">แจ้งอบรม</span>
-</button>
-<button onclick="openTrainingRequestStatus()" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold border border-white/20 transition flex items-center gap-1.5" title="ติดตามสถานะคำขออบรม">
-  <i class="fa-solid fa-magnifying-glass"></i>
-  <span class="hidden xl:inline">ติดตามคำขอ</span>
-</button>
-
-
-จุดที่ 2: เพิ่มปุ่มในแถบผู้ดูแลระบบ
---------------------------------
-ค้นหาปุ่มเดิมที่มีข้อความ:
-    แก้ไขหลักสูตร
-
-ในส่วน ADMIN ACTION BAR แล้ววางปุ่ม 2 ปุ่มนี้ต่อจากปุ่มแก้ไขหลักสูตร:
-
-<button onclick="openTrainingRequestsAdmin()" class="px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm">
-  <i class="fa-solid fa-inbox"></i> คำขอจากโรงเรียน
-</button>
-<button onclick="openCatalogAdmin()" class="px-3 py-1.5 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm">
-  <i class="fa-solid fa-list-check"></i> จัดการรายการหลักสูตร
-</button>
-
-
-จุดที่ 3: เพิ่ม JavaScript สำหรับระบบใหม่
---------------------------------
-ค้นหาบรรทัด:
-    window.addEventListener('DOMContentLoaded', () => {
-
-วาง JavaScript ทั้งหมดด้านล่างนี้ไว้ก่อนบรรทัดนั้น (ภายใน <script> เดิมของ index.html):
-
-// ============================================================================
-// SCHOOL TRAINING REQUESTS + ADMIN COURSE CATALOG
-// ============================================================================
-
-async function trainingPublicApi(payload) {
-  if (isGasEnvironment()) {
-    return new Promise((resolve, reject) => {
-      const runner = google.script.run
-        .withSuccessHandler(resolve)
-        .withFailureHandler(reject);
-      if (payload.action === 'getCatalog') runner.getCourseCatalog();
-      else if (payload.action === 'submitRequest') runner.submitTrainingRequest(payload);
-      else if (payload.action === 'getRequestStatus') runner.getTrainingRequestStatus(payload.requestId, payload.phone);
-      else reject(new Error('ไม่รู้จักคำสั่ง Public API'));
-    });
-  }
-
-  if (payload.action === 'getCatalog') {
-    const joiner = gasApiUrl.includes('?') ? '&' : '?';
-    const response = await fetch(gasApiUrl + joiner + 'action=getCatalog&t=' + Date.now());
-    if (!response.ok) throw new Error('ไม่สามารถโหลดรายการหลักสูตรได้');
-    return response.json();
-  }
-  const response = await fetch(gasApiUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
-  });
-  if (!response.ok) throw new Error('ส่งข้อมูลไม่สำเร็จ HTTP ' + response.status);
-  return response.json();
-}
-
-async function openTrainingRequestForm() {
-  try {
-    const catalogResult = await trainingPublicApi({ action: 'getCatalog' });
-    if (!catalogResult || !catalogResult.success) throw new Error(catalogResult && catalogResult.message || 'โหลดรายการหลักสูตรไม่สำเร็จ');
-    const catalog = catalogResult.courses || [];
-    const options = catalog.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
-
-    const html = `
-      <div class="text-left space-y-4 max-h-[65vh] overflow-y-auto px-1">
-        <section class="rounded-xl border border-blue-100 bg-blue-50/60 p-3 space-y-3">
-          <h3 class="font-bold text-sm text-blue-900">1. ข้อมูลสถานศึกษา</h3>
-          <div><label class="block text-xs font-semibold mb-1">ชื่อโรงเรียน / สถานศึกษา <span class="text-rose-500">*</span></label><input id="trReqSchool" class="swal2-input !m-0 !w-full" maxlength="200" placeholder="ระบุชื่อโรงเรียน"></div>
-          <div><label class="block text-xs font-semibold mb-1">อำเภอ</label><input id="trReqDistrict" class="swal2-input !m-0 !w-full" maxlength="100" placeholder="ระบุอำเภอ"></div>
-        </section>
-        <section class="rounded-xl border border-slate-200 p-3 space-y-3">
-          <h3 class="font-bold text-sm text-slate-900">2. ความต้องการอบรม</h3>
-          <div><label class="block text-xs font-semibold mb-1">ชื่อหลักสูตรที่ต้องการ <span class="text-rose-500">*</span></label><select id="trReqCourse" class="swal2-select !m-0 !w-full"><option value="">-- เลือกหลักสูตร --</option>${options}<option value="__other__">หลักสูตรอื่น ๆ / เสนอหลักสูตรใหม่</option></select><p class="text-[11px] text-slate-500 mt-1">หากไม่มีชื่อหลักสูตรที่ต้องการในรายการ ให้เลือก “หลักสูตรอื่น ๆ”</p></div>
-          <div><label class="block text-xs font-semibold mb-1">ชื่อหลักสูตรที่เสนอเพิ่มเติม</label><input id="trReqOtherCourse" class="swal2-input !m-0 !w-full" maxlength="250" placeholder="กรอกเมื่อเลือกหลักสูตรอื่น ๆ"></div>
-          <div><label class="block text-xs font-semibold mb-1">รายละเอียด / เหตุผลความจำเป็นที่ต้องการอบรม <span class="text-rose-500">*</span></label><textarea id="trReqDetails" class="swal2-textarea !m-0 !w-full" rows="3" maxlength="3000" placeholder="อธิบายปัญหา ความจำเป็น หรือสมรรถนะที่ต้องการพัฒนา"></textarea></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="block text-xs font-semibold mb-1">วันที่ต้องการเริ่มอบรม <span class="text-rose-500">*</span></label><input id="trReqStart" type="date" class="swal2-input !m-0 !w-full"></div>
-            <div><label class="block text-xs font-semibold mb-1">วันที่ต้องการสิ้นสุด</label><input id="trReqEnd" type="date" class="swal2-input !m-0 !w-full"></div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="block text-xs font-semibold mb-1">รูปแบบการอบรม <span class="text-rose-500">*</span></label><select id="trReqType" class="swal2-select !m-0 !w-full"><option value="online">Online (ออนไลน์)</option><option value="onsite">Onsite (ณ สถานที่)</option><option value="hybrid">Hybrid (ผสมผสาน)</option></select></div>
-            <div><label class="block text-xs font-semibold mb-1">จำนวนผู้เข้าอบรมโดยประมาณ <span class="text-rose-500">*</span></label><input id="trReqCount" type="number" min="1" max="100000" class="swal2-input !m-0 !w-full" placeholder="จำนวนคน"></div>
-          </div>
-          <div><label class="block text-xs font-semibold mb-1">กลุ่มเป้าหมาย <span class="text-rose-500">*</span></label><input id="trReqTarget" class="swal2-input !m-0 !w-full" maxlength="500" placeholder="เช่น ผู้บริหารสถานศึกษา ครูผู้สอน บุคลากรทางการศึกษา"></div>
-          <div><label class="block text-xs font-semibold mb-1">สถานที่ที่สะดวก (กรณี Onsite / Hybrid)</label><input id="trReqPlace" class="swal2-input !m-0 !w-full" maxlength="300" placeholder="ชื่อสถานที่ / จังหวัด"></div>
-        </section>
-        <section class="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 space-y-3">
-          <h3 class="font-bold text-sm text-emerald-900">3. ข้อมูลผู้ประสานงาน</h3>
-          <div><label class="block text-xs font-semibold mb-1">ชื่อ-นามสกุล <span class="text-rose-500">*</span></label><input id="trReqCoordinator" class="swal2-input !m-0 !w-full" maxlength="200" placeholder="ชื่อและนามสกุลผู้ประสานงาน"></div>
-          <div><label class="block text-xs font-semibold mb-1">ตำแหน่ง</label><input id="trReqPosition" class="swal2-input !m-0 !w-full" maxlength="150" placeholder="ตำแหน่ง"></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="block text-xs font-semibold mb-1">หมายเลขโทรศัพท์ <span class="text-rose-500">*</span></label><input id="trReqPhone" type="tel" class="swal2-input !m-0 !w-full" maxlength="30" placeholder="เบอร์โทรศัพท์ที่ติดต่อได้"></div>
-            <div><label class="block text-xs font-semibold mb-1">อีเมล</label><input id="trReqEmail" type="email" class="swal2-input !m-0 !w-full" maxlength="200" placeholder="อีเมลผู้ประสานงาน"></div>
-          </div>
-          <div><label class="block text-xs font-semibold mb-1">หมายเหตุเพิ่มเติม</label><textarea id="trReqNotes" class="swal2-textarea !m-0 !w-full" rows="2" maxlength="2000" placeholder="ข้อมูลอื่น ๆ ที่ต้องการแจ้ง"></textarea></div>
-        </section>
-        <p class="text-[11px] text-slate-500">ข้อมูลนี้จะถูกส่งให้สำนักงานศึกษาธิการจังหวัดเพื่อพิจารณาวางแผนการจัดอบรม การส่งคำขอยังไม่ถือว่าได้รับอนุมัติหรือยืนยันการจัดอบรม</p>
-      </div>`;
-
-    const result = await Swal.fire({
-      title: 'แจ้งความประสงค์เข้ารับการอบรม',
-      html: html,
-      width: 850,
-      showCancelButton: true,
-      confirmButtonText: 'ส่งความประสงค์',
-      cancelButtonText: 'ยกเลิก',
-      confirmButtonColor: '#047857',
-      focusConfirm: false,
-      showLoaderOnConfirm: true,
-      preConfirm: async () => {
-        const val = id => (document.getElementById(id).value || '').trim();
-        const courseId = val('trReqCourse');
-        const payload = {
-          action: 'submitRequest',
-          schoolName: val('trReqSchool'),
-          district: val('trReqDistrict'),
-          courseId: courseId,
-          otherCourseName: val('trReqOtherCourse'),
-          details: val('trReqDetails'),
-          startDate: val('trReqStart'),
-          endDate: val('trReqEnd'),
-          trainingType: val('trReqType'),
-          expectedParticipants: val('trReqCount'),
-          targetGroup: val('trReqTarget'),
-          preferredPlace: val('trReqPlace'),
-          coordinatorName: val('trReqCoordinator'),
-          coordinatorPosition: val('trReqPosition'),
-          coordinatorPhone: val('trReqPhone'),
-          coordinatorEmail: val('trReqEmail'),
-          additionalNotes: val('trReqNotes')
-        };
-        if (!payload.schoolName || !courseId || !payload.details || !payload.startDate || !payload.targetGroup || !payload.expectedParticipants || Number(payload.expectedParticipants) < 1 || !payload.coordinatorName || !payload.coordinatorPhone) {
-          Swal.showValidationMessage('กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบถ้วน');
-          return false;
-        }
-        if (courseId === '__other__' && !payload.otherCourseName) {
-          Swal.showValidationMessage('กรุณาระบุชื่อหลักสูตรที่ต้องการเสนอ');
-          return false;
-        }
-        if (payload.endDate && payload.endDate < payload.startDate) {
-          Swal.showValidationMessage('วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มต้น');
-          return false;
-        }
-        if ((payload.trainingType === 'onsite' || payload.trainingType === 'hybrid') && !payload.preferredPlace) {
-          Swal.showValidationMessage('กรุณาระบุสถานที่ที่ต้องการจัดอบรม');
-          return false;
-        }
-        try {
-          const response = await trainingPublicApi(payload);
-          if (!response || !response.success) throw new Error(response && response.message || 'ไม่สามารถส่งคำขอได้');
-          return response;
-        } catch (err) {
-          Swal.showValidationMessage(escapeHtml(err.message || String(err)));
-          return false;
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'Sarabun', 'sans-serif'],
+            academic: ['Sarabun', 'Prompt', 'sans-serif'],
+          }
         }
       }
-    });
+    }
+  </script>
 
-    if (result.isConfirmed && result.value) {
-      await Swal.fire({
-        icon: 'success',
-        title: 'ส่งความประสงค์เรียบร้อยแล้ว',
-        html: `<p>ระบบได้รับข้อมูลจากสถานศึกษาของท่านแล้ว</p><p class="mt-2 text-sm">รหัสคำขอ: <strong>${escapeHtml(result.value.requestId || '-')}</strong></p><p class="text-xs text-slate-500 mt-2">โปรดบันทึกรหัสคำขอนี้ไว้สำหรับใช้อ้างอิงเมื่อติดต่อสำนักงาน</p>`,
-        confirmButtonText: 'รับทราบ'
+  <style>
+    :root {
+      --font-scale: 1.05;
+    }
+    html {
+      font-size: calc(clamp(14px, 0.35vw + 13.5px, 17px) * var(--font-scale));
+      scroll-behavior: smooth;
+    }
+    body { 
+      font-family: 'Prompt', sans-serif;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    /* 🎓 Bright & Vibrant Academic Themes */
+    body.theme-academic { 
+      background-color: #f0f6ff; 
+      color: #0f172a; 
+    }
+    body.theme-academic header { 
+      background: linear-gradient(135deg, #1e40af 0%, #2563eb 50%, #0284c7 100%); 
+    }
+    body.theme-academic #adminStatusBar {
+      background: #1e3a8a;
+      border-color: #3b82f6;
+    }
+    body.theme-academic .card-academic { 
+      background-color: #ffffff; 
+      border-color: #e0e7ff; 
+    }
+
+    body.theme-forest { 
+      background-color: #f0fdf4; 
+      color: #064e3b; 
+    }
+    body.theme-forest header { 
+      background: linear-gradient(135deg, #047857 0%, #059669 50%, #0d9488 100%); 
+    }
+    body.theme-forest #adminStatusBar {
+      background: #065f46;
+      border-color: #10b981;
+    }
+    body.theme-forest .card-academic { 
+      background-color: #ffffff; 
+      border-color: #d1fae5; 
+    }
+
+    body.theme-warm { 
+      background-color: #fff7ed; 
+      color: #431407; 
+    }
+    body.theme-warm header { 
+      background: linear-gradient(135deg, #c2410c 0%, #ea580c 50%, #d97706 100%); 
+    }
+    body.theme-warm #adminStatusBar {
+      background: #9a3412;
+      border-color: #f97316;
+    }
+    body.theme-warm .card-academic { 
+      background-color: #ffffff; 
+      border-color: #fed7aa; 
+    }
+
+    .course-card {
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .course-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.09);
+    }
+
+    /* 🎨 Course Cards Background */
+    .course-card-open-0 {
+      background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%) !important;
+      border-color: #93c5fd !important;
+      border-left: 4px solid #2563eb !important;
+      box-shadow: 0 4px 14px -3px rgba(37, 99, 235, 0.12) !important;
+    }
+    .course-card-open-1 {
+      background: linear-gradient(135deg, #ffffff 0%, #eef2ff 100%) !important;
+      border-color: #a5b4fc !important;
+      border-left: 4px solid #4f46e5 !important;
+      box-shadow: 0 4px 14px -3px rgba(79, 70, 229, 0.12) !important;
+    }
+    .course-card-closed-0 {
+      background: #f8fafc !important;
+      border-color: #e2e8f0 !important;
+      border-left: 4px solid #94a3b8 !important;
+      opacity: 0.90;
+    }
+    .course-card-closed-1 {
+      background: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+      border-left: 4px solid #cbd5e1 !important;
+      opacity: 0.85;
+    }
+
+    /* ✨ Animated New Badge Micro-effects */
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    .animate-badge-pop {
+      animation: pulseSoft 2s ease-in-out infinite;
+    }
+
+    /* Custom Scrollbar for Form */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    /* Page Slide Transition */
+    @keyframes pageFadeSlide {
+      0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.99);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .animate-page-slide {
+      animation: pageFadeSlide 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .btn-page-nav {
+      position: relative;
+      overflow: hidden;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .btn-page-nav:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px -3px rgba(15, 23, 42, 0.16);
+    }
+    .btn-page-nav:active:not(:disabled) {
+      transform: scale(0.96) translateY(0);
+    }
+
+    .public-poster-layout171 { display:flex; flex-wrap:wrap; gap:1rem; align-items:flex-start; }
+    .public-poster-media171 { flex: 1 1 280px; max-width:340px; min-width:0; margin-inline:auto; }
+    .public-poster-content171 { flex: 3 1 380px; min-width:0; }
+    .public-poster-media171 canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; border-radius:12px; background:#173b80; }
+    .public-poster-media171 a { display:block; border-radius:12px; }
+    .public-poster-media171 a:focus-visible { outline:3px solid #2563eb; outline-offset:3px; }
+    @media(max-width:640px){ .public-poster-media171 { max-width:100%; width:100%; flex-basis:100%; } .public-poster-content171 { flex-basis:100%; } }
+
+    @keyframes backBtnArrow171 { 0%,100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
+    @keyframes backBtnGlow171 { 0%,100% { box-shadow: 0 10px 24px -10px rgba(37,99,235,.32); } 50% { box-shadow: 0 14px 30px -8px rgba(37,99,235,.50); } }
+    .detail-back-btn171 {
+      display:inline-flex; align-items:center; gap:.8rem;
+      padding:.95rem 1.25rem; border-radius:1.15rem;
+      color:#fff; font-weight:700; font-size:.98rem;
+      background: linear-gradient(135deg,#0f2f73 0%, #2563eb 55%, #3b82f6 100%);
+      border:1px solid rgba(255,255,255,.18);
+      position:relative; overflow:hidden;
+      transition:transform .22s ease, box-shadow .22s ease, filter .22s ease;
+      animation: backBtnGlow171 2.2s ease-in-out infinite;
+    }
+    .detail-back-btn171::before {
+      content:""; position:absolute; inset:0;
+      background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,.08) 45%, rgba(255,255,255,.22) 50%, rgba(255,255,255,.08) 55%, transparent 100%);
+      transform: translateX(-120%); transition: transform .9s ease;
+    }
+    .detail-back-btn171:hover::before { transform: translateX(120%); }
+    .detail-back-btn171:hover { transform: translateY(-2px) scale(1.01); filter:brightness(1.03); }
+    .detail-back-btn171:active { transform: translateY(0) scale(.98); }
+    .detail-back-btn171:focus-visible { outline:3px solid rgba(37,99,235,.22); outline-offset:4px; }
+    .detail-back-btn171 .backicon171 { width:2rem; height:2rem; border-radius:9999px; display:inline-flex; align-items:center; justify-content:center; background:rgba(255,255,255,.15); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); animation: backBtnArrow171 1.6s ease-in-out infinite; flex-shrink:0; }
+    .detail-back-btn171 .backtext171 { display:flex; flex-direction:column; align-items:flex-start; line-height:1.1; }
+    .detail-back-btn171 .backtext171 small { font-size:.68rem; color:rgba(219,234,254,.95); font-weight:500; }
+    .detail-back-btn171 .backtext171 strong { font-size:1rem; color:#fff; }
+  </style>
+</head>
+<body class="theme-academic min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- ==================== HEADER (Academic Minimal) ==================== -->
+  <header class="text-white shadow-lg border-b border-slate-700/50 sticky top-0 z-40 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between py-3.5 sm:py-4 gap-4">
+        
+        <!-- Left: Branding & Organization Info with Logo -->
+        <div class="flex items-center gap-3 sm:gap-4">
+          <div class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/95 p-1 border border-white/40 flex items-center justify-center shrink-0 shadow-md backdrop-blur-sm overflow-hidden">
+            <img 
+              src="https://lh3.googleusercontent.com/d/1N3LSW3ag-DW59ibDnz5LZivqvMxSbhlq" 
+              alt="Logo ศธจ.เชียงใหม่" 
+              class="w-full h-full object-contain rounded-xl"
+              onerror="this.onerror=null; this.src='https://drive.google.com/thumbnail?id=1N3LSW3ag-DW59ibDnz5LZivqvMxSbhlq&sz=w500';"
+            />
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+                ระบบบริหารการจัดอบรม
+              </h1>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950 border border-amber-300/80 shadow-2xs">
+                Hub Portal
+              </span>
+            </div>
+            <p class="text-xs text-slate-200/90 font-light flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+              <span>กลุ่มงานนิเทศ ติดตาม และประเมินผลการจัดการศึกษา ศธจ.เชียงใหม่</span>
+              <span class="opacity-80 hidden md:inline">• นวัตกรรมโดย ศน.รัชภูมิ สมสมัย (นักเล่าเรื่อง)</span>
+            </p>
+            <p class="text-[11px] text-amber-200/90 font-medium md:hidden">
+              • นวัตกรรมโดย ศน.รัชภูมิ สมสมัย
+            </p>
+          </div>
+        </div>
+
+        <!-- Right: Controls (Theme, Font, Refresh, Admin) -->
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <!-- Quick Refresh Button in Header -->
+          <button onclick="fetchData()" id="headerRefreshBtn" class="px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/15 transition flex items-center gap-1.5 active:scale-95" title="รีเฟรชข้อมูลจาก Google Sheet">
+            <i class="fa-solid fa-rotate text-xs"></i>
+            <span class="hidden md:inline">รีเฟรช</span>
+          </button>
+
+          <!-- Font Scale -->
+          <div class="hidden sm:flex items-center bg-white/10 rounded-xl p-0.5 border border-white/15 text-xs">
+            <button onclick="setFontScale('small')" id="btn-font-sm" class="px-2 py-1 rounded-lg text-white/70 hover:text-white transition" title="ตัวอักษรขนาดกะทัดรัด">ก-</button>
+            <button onclick="setFontScale('normal')" id="btn-font-md" class="px-2 py-1 rounded-lg bg-white/20 font-bold text-white transition" title="ตัวอักษรขนาดมาตรฐาน">ก</button>
+            <button onclick="setFontScale('large')" id="btn-font-lg" class="px-2 py-1 rounded-lg text-white/70 hover:text-white transition" title="ตัวอักษรขนาดใหญ่">ก+</button>
+          </div>
+
+          <!-- Academic Theme Switcher -->
+          <div class="flex items-center bg-white/10 rounded-xl p-0.5 border border-white/15 text-xs">
+            <button onclick="setAppTheme('academic')" id="btn-thm-academic" class="px-2 py-1 rounded-lg bg-white/20 font-medium text-white transition" title="ธีมวิชาการ">🏛️</button>
+            <button onclick="setAppTheme('forest')" id="btn-thm-forest" class="px-2 py-1 rounded-lg text-white/70 hover:text-white transition" title="ธีมธรรมชาติ">🌿</button>
+            <button onclick="setAppTheme('warm')" id="btn-thm-warm" class="px-2 py-1 rounded-lg text-white/70 hover:text-white transition" title="ธีมอบอุ่น">☕</button>
+          </div>
+
+          <!-- Admin Portal Button -->
+          <button onclick="openAdminModal()" class="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold shadow-md transition flex items-center gap-1.5 active:scale-95">
+            <i class="fa-solid fa-lock text-xs"></i>
+            <span id="adminBtnLabel">ผู้ดูแลระบบ</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== ADMIN ACTION BAR ==================== -->
+  <div id="adminStatusBar" class="hidden bg-slate-900 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="font-medium text-slate-200">โหมดผู้ดูแลระบบ: ศน.รัชภูมิ สมสมัย</span>
+        <span class="text-slate-400 hidden sm:inline">(Google Sheet Tab: Training Course)</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button onclick="openNewCourseForm()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-plus-circle"></i> บันทึกหลักสูตรใหม่
+        </button>
+        <button onclick="openEditCourseSelector()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm" title="เลือกหลักสูตรเพื่อแก้ไข">
+          <i class="fa-solid fa-pen-to-square"></i> แก้ไขหลักสูตร
+        </button>
+        <a href="https://docs.google.com/spreadsheets/d/14ZTGU9GJXXE0Kld8DSeeMG8wCQxooDgyIB2qKhKol-I/edit?usp=sharing" target="_blank" rel="noopener noreferrer" rel="noopener noreferrer" class="px-3 py-1.5 bg-green-700 hover:bg-green-600 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm" title="เปิดฐานข้อมูล Google Sheets">
+          <i class="fa-solid fa-table-cells"></i> Google Sheets <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+        </a>
+        <button onclick="openApiConfigModal()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition" title="ตั้งค่า Web App API URL">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+        <button onclick="fetchData()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition" title="รีเฟรชข้อมูล">
+          <i class="fa-solid fa-rotate"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    
+    <!-- Loading Spinner -->
+    <div id="loading" class="py-20 text-center space-y-3">
+      <div class="inline-block w-9 h-9 border-3 border-slate-300 border-t-slate-800 rounded-full animate-spin"></div>
+      <p class="text-xs text-slate-500 font-medium">กำลังโหลดข้อมูลทะเบียนหลักสูตรการอบรม...</p>
+    </div>
+
+    <!-- Content Area -->
+    <section id="detail17" class="hidden space-y-5"></section>
+    <div id="contentArea" class="hidden space-y-6">
+      
+      <!-- HEADER SUMMARY BANNER -->
+      <div class="card-academic rounded-3xl p-5 sm:p-6 border shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1.5 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="resetCourseFilters()" id="btnCourseCountBadge" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white border border-blue-400/50 transition flex items-center gap-1.5 shadow-sm active:scale-95" title="คลิกเพื่อแสดงหลักสูตรทั้งหมด">
+              <i class="fa-solid fa-layer-group text-amber-300"></i>
+              <span id="statCourseCount">0 หลักสูตร</span>
+            </button>
+            <span id="statOpenCountBadge" onclick="setQuickStatusFilter('open')" class="cursor-pointer px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition flex items-center gap-1.5 shadow-2xs">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> เปิดอบรม <strong id="statOpenCount">0</strong>
+            </span>
+            <span id="statCompletedCountBadge" onclick="setQuickStatusFilter('completed')" class="cursor-pointer px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition flex items-center gap-1.5 shadow-2xs">
+              <span class="w-2 h-2 rounded-full bg-slate-400"></span> เสร็จสิ้น <strong id="statCompletedCount">0</strong>
+            </span>
+            <button onclick="fetchData()" id="bannerRefreshBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 hover:text-blue-900 transition flex items-center gap-1.5 shadow-2xs active:scale-95" title="ดึงข้อมูลล่าสุดจาก Google Sheet ทันที">
+              <i class="fa-solid fa-rotate text-blue-600"></i>
+              <span>รีเฟรชข้อมูล</span>
+            </button>
+          </div>
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight pt-1">
+            ทะเบียนหลักสูตรการอบรม (Training Courses)
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-600 font-normal">
+            รวบรวมข้อมูลหลักสูตร ลิงก์รับสมัคร เอกสารประกอบการบรรยาย ตรวจสอบรายชื่อ และพิมพ์เกียรติบัตรออนไลน์
+          </p>
+        </div>
+      </div>
+
+      <!-- SEARCH & FILTERS BAR -->
+      <div class="card-academic rounded-2xl p-4 border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="relative flex-1 max-w-md">
+          <input type="text" id="courseSearchInput" oninput="filterCourses()" placeholder="ค้นหาชื่อหลักสูตร, กลุ่มเป้าหมาย, หรือสถานที่..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs"></i>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap text-xs">
+          <div class="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-xl border border-slate-200">
+            <span class="text-slate-400 text-[11px]">รูปแบบ:</span>
+            <select id="typeFilter" onchange="filterCourses()" class="bg-transparent font-medium text-slate-700 outline-none cursor-pointer">
+              <option value="all">ทุกรูปแบบ</option>
+              <option value="online">Online</option>
+              <option value="onsite">Onsite</option>
+              <option value="hybrid">Hybrid</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-xl border border-slate-200">
+            <span class="text-slate-400 text-[11px]">สถานะ:</span>
+            <select id="statusFilter" onchange="filterCourses()" class="bg-transparent font-medium text-slate-700 outline-none cursor-pointer">
+              <option value="all">ทุกสถานะ</option>
+              <option value="open">เปิดการอบรม</option>
+              <option value="completed">อบรมเสร็จแล้ว</option>
+            </select>
+          </div>
+          <select id="yearFilter" onchange="filterCourses()" class="bg-slate-50 border rounded-lg p-2"><option value="all">ทุกปี</option></select><select id="yearMode" onchange="updateYears();filterCourses()" class="bg-slate-50 border rounded-lg p-2"><option value="calendar">ปีปฏิทิน</option><option value="academic">ปีการศึกษา</option><option value="fiscal">ปีงบประมาณ</option></select>
+          <button onclick="toggleSortOrder()" id="sortOrderBtn" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition flex items-center gap-1.5 border border-slate-200" title="สลับลำดับการเรียง">
+            <i class="fa-solid fa-arrow-down-wide-short"></i>
+            <span id="sortOrderLabel">เรียงวันที่ (ล่าสุดก่อน)</span>
+          </button>
+          <button onclick="fetchData()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition flex items-center gap-1 border border-slate-200" title="รีเฟรชข้อมูล">
+            <i class="fa-solid fa-rotate"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- V1.6: analytics and view controls -->
+      <section id="smartDashboard" class="hidden card-academic rounded-2xl border p-4 space-y-4 text-slate-800">
+        <div class="flex flex-wrap justify-between items-center gap-2"><div><h2 class="font-bold text-lg">Smart Dashboard · V1.7</h2><p class="text-xs text-slate-500">สถิติจากหลักสูตรตามตัวกรองปัจจุบัน (ไม่รวมถังขยะ)</p></div><div class="flex gap-2"><button onclick="exportTrainingCsv()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs">CSV</button><button onclick="printTrainingReport()" class="bg-blue-700 text-white rounded-lg px-3 py-2 text-xs">รายงาน PDF / พิมพ์</button></div></div>
+        <div id="smartMetrics" class="grid grid-cols-2 lg:grid-cols-4 gap-2"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4"><div><h3 class="font-semibold text-sm mb-2">จำนวนหลักสูตรรายเดือน (รวมปีที่เลือก)</h3><div id="smartMonthly" class="space-y-1"></div></div><div><h3 class="font-semibold text-sm mb-2">รูปแบบและสถานะตามกำหนดการ</h3><div id="smartTypes" class="space-y-2"></div><div id="smartTiming" class="space-y-1 mt-4"></div></div></div>
+      </section>
+      <div class="card-academic rounded-xl border p-3 flex flex-wrap items-center gap-2 text-xs text-slate-700"><span class="font-semibold">มุมมอง:</span><button data-view="list" onclick="setTrainingView('list')" class="px-3 py-2 rounded-lg border">รายการ</button><button data-view="grid" onclick="setTrainingView('grid')" class="px-3 py-2 rounded-lg border">ตารางการ์ด</button><button data-view="calendar" onclick="setTrainingView('calendar')" class="px-3 py-2 rounded-lg border">ปฏิทิน</button><span class="text-slate-500">สถานะตามเวลาแสดงเพื่อประกอบการตัดสินใจ ไม่เปลี่ยนสถานะที่ Admin บันทึก</span></div>
+      <section id="trainingCalendar" class="hidden card-academic rounded-2xl border p-3 sm:p-5 space-y-3 text-slate-800"><div class="flex items-center justify-between gap-2"><button onclick="moveTrainingMonth(-1)" class="border rounded-lg px-3 py-2" aria-label="เดือนก่อน">‹</button><h2 id="trainingMonthLabel" class="font-bold"></h2><button onclick="moveTrainingMonth(1)" class="border rounded-lg px-3 py-2" aria-label="เดือนถัดไป">›</button><button onclick="resetTrainingMonth()" class="border rounded-lg px-3 py-2 text-xs">วันนี้</button></div><div id="trainingCalendarDays" class="grid grid-cols-7 gap-1"></div><div id="trainingCalendarEvents" class="space-y-2"></div></section>
+      <!-- COURSE PAGE SUMMARY INDICATOR BANNER -->
+      <div id="pageSummaryBanner" class="hidden card-academic flex-wrap items-center justify-between gap-2.5 px-4 py-3 rounded-2xl border text-xs bg-white/95 backdrop-blur-xs shadow-2xs">
+        <div class="flex items-center gap-2 flex-wrap text-slate-700">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-50 text-blue-800 font-bold border border-blue-200/80 shadow-2xs">
+            <i class="fa-solid fa-layer-group text-blue-600"></i>
+            <span id="pageSummaryCurrentBadge">หน้านี้: 5 หลักสูตร</span>
+          </span>
+          <span class="text-slate-600 font-medium">
+            (แสดงหลักสูตรลำดับที่ <strong id="pageSummaryRange" class="text-slate-900 font-bold">1 - 5</strong> จากทั้งหมด <strong id="pageSummaryTotal" class="text-slate-900 font-bold">0</strong> หลักสูตร)
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-3 py-1 rounded-xl bg-slate-100 text-slate-800 font-bold border border-slate-200 flex items-center gap-1.5 shadow-2xs" id="pageSummaryPageBadge">
+            <i class="fa-regular fa-file-lines text-slate-500"></i> Page 1 of 1 (หน้า 1/1)
+          </span>
+        </div>
+      </div>
+
+      <!-- COURSE CARDS LIST CONTAINER -->
+      <div id="courseList" class="space-y-4"></div>
+
+      <!-- PAGINATION CONTROLS -->
+      <div id="paginationContainer" class="hidden pt-6 pb-2 flex flex-col sm:flex-row items-center justify-between gap-3.5 border-t border-slate-200/80">
+        <div class="text-xs text-slate-600 font-medium flex items-center gap-2 flex-wrap">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 font-bold border border-slate-200 shadow-2xs">
+            <i class="fa-solid fa-bars-staggered text-slate-500"></i>
+            <span id="pageCountSummaryText">5 courses on this page</span>
+          </span>
+          <span class="text-slate-500">
+            Showing items <strong id="pageRangeText" class="font-bold text-slate-900">1 - 5</strong> of <strong id="totalCoursesText" class="font-bold text-slate-900">0</strong> courses total
+          </span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="prevPageBtn" onclick="goToPreviousPage()" class="btn-page-nav px-4 py-2 rounded-xl border border-slate-300/90 bg-white hover:bg-slate-900 hover:text-white text-slate-700 font-bold text-xs transition-all duration-200 flex items-center gap-2 shadow-2xs disabled:opacity-30 disabled:pointer-events-none active:scale-95 group" title="Go to Previous Page (ย้อนกลับ)">
+            <i class="fa-solid fa-chevron-left text-[10px] transition-transform group-hover:-translate-x-1 duration-200"></i>
+            <span>Previous</span>
+          </button>
+          <div id="pageNumberButtons" class="flex items-center gap-1.5"></div>
+          <button type="button" id="nextPageBtn" onclick="goToNextPage()" class="btn-page-nav px-4 py-2 rounded-xl border border-slate-300/90 bg-white hover:bg-slate-900 hover:text-white text-slate-700 font-bold text-xs transition-all duration-200 flex items-center gap-2 shadow-2xs disabled:opacity-30 disabled:pointer-events-none active:scale-95 group" title="Go to Next Page (หน้าถัดไป)">
+            <span>Next</span>
+            <i class="fa-solid fa-chevron-right text-[10px] transition-transform group-hover:translate-x-1 duration-200"></i>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="card-academic border-t border-slate-200/80 py-6 text-center text-xs text-slate-500 space-y-1.5 mt-12">
+    <div class="max-w-7xl mx-auto px-4 space-y-1">
+      <p class="font-semibold text-slate-800 text-xs sm:text-sm">
+        © ระบบบริหารการจัดอบรม • นวัตกรรมโดย ศน.รัชภูมิ สมสมัย (นักเล่าเรื่อง)
+      </p>
+      <p class="text-xs text-slate-500 font-normal">
+        กลุ่มนิเทศ ติดตาม และประเมินผลการจัดการศึกษา สำนักงานศึกษาธิการจังหวัดเชียงใหม่
+      </p>
+    </div>
+  </footer>
+
+  <!-- ==================== HORIZONTAL ADMIN COURSE ENTRY / EDIT MODAL ==================== -->
+  <div id="courseModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div class="card-academic w-full max-w-5xl rounded-3xl shadow-2xl border p-5 sm:p-7 space-y-4 my-auto custom-scroll max-h-[92vh] overflow-y-auto">
+      
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center text-sm font-bold">
+            <i class="fa-solid fa-pen-nib"></i>
+          </div>
+          <div>
+            <h3 id="modalFormTitle" class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+              บันทึกข้อมูลหลักสูตรการอบรม (Training Course)
+            </h3>
+            <p class="text-[11px] text-slate-500 font-light">
+              กรอกข้อมูลให้ครบถ้วน ข้อมูลจะถูกบันทึกลง Google Sheet tab "Training Course" โดยอัตโนมัติ
+            </p>
+          </div>
+        </div>
+        <button onclick="closeCourseModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition">
+          ✕
+        </button>
+      </div>
+
+      <!-- FORM IN WIDE HORIZONTAL LAYOUT -->
+      <form id="courseForm" onsubmit="handleFormSubmit(event)" class="space-y-4 text-xs sm:text-sm">
+        <input type="hidden" id="formRowId" value="">
+        <input type="hidden" id="formOriginalTopic" value="">
+
+        <!-- TOP SECTION: 2 COLUMNS (General Info & Location/Google Maps) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+          
+          <!-- LEFT COLUMN: Course General Details (7 cols) -->
+          <div class="lg:col-span-7 space-y-3.5 bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80">
+            <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5 pb-1 border-b border-slate-200">
+              <i class="fa-solid fa-circle-info text-slate-600"></i> ข้อมูลหลักสูตร (General Info)
+            </h4>
+
+            <div>
+              <label class="block font-semibold mb-1 text-slate-800">
+                1. ชื่อหลักสูตร / กิจกรรม (Topic) <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="formTopic" required placeholder="ระบุชื่อหลักสูตร..." class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-600 bg-white font-medium transition">
+            </div>
+
+            <div>
+              <label class="block font-semibold mb-1 text-slate-800">
+                2. กลุ่มเป้าหมาย (Target) <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="formTarget" required placeholder="เช่น ครูผู้สอนสังกัด สพฐ., ผู้บริหารสถานศึกษา..." class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-600 bg-white transition">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-6">
+                <label class="block font-semibold mb-1 flex items-center justify-between text-slate-800">
+                  <span>3. วัน เดือน ปี (Date) <span class="text-rose-500">*</span></span>
+                  <span id="datePreviewLabel" class="text-slate-500 font-normal text-[10px]"></span>
+                </label>
+                <input type="date" id="formDatePicker" required onchange="updateDatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-600 bg-white cursor-pointer">
+              </div>
+              <div class="sm:col-span-6 grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-semibold mb-1 text-slate-800 text-xs">เวลาเริ่ม</label>
+                  <select id="formStartTime24" required class="w-full px-2 py-2 border border-slate-300 rounded-xl bg-white outline-none text-xs"></select>
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1 text-slate-800 text-xs">เวลาสิ้นสุด</label>
+                  <select id="formEndTime24" required class="w-full px-2 py-2 border border-slate-300 rounded-xl bg-white outline-none text-xs"></select>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block font-semibold mb-1 text-slate-800">4. รูปแบบ (Type) <span class="text-rose-500">*</span></label>
+                <select id="formType" onchange="handleTypeChange(this.value)" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white outline-none font-medium">
+                  <option value="online">🌐 Online (ออนไลน์)</option>
+                  <option value="onsite">🏛️ Onsite (ณ สถานที่)</option>
+                  <option value="hybrid">🔄 Hybrid (ผสมผสาน)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1 text-slate-800">5. สถานะ (Status) <span class="text-rose-500">*</span></label>
+                <select id="formStatus" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white outline-none font-medium">
+                  <option value="เปิดการอบรม">🟢 เปิดการอบรม (Open)</option>
+                  <option value="อบรมเสร็จแล้ว">⚪ อบรมเสร็จแล้ว (Closed)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: Place & Live Google Map Embed (5 cols) -->
+          <div class="lg:col-span-5 space-y-2.5 bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80 flex flex-col justify-between">
+            <div>
+              <label class="block font-semibold mb-1 text-slate-900 flex items-center justify-between">
+                <span class="flex items-center gap-1.5"><i class="fa-solid fa-map-location-dot text-rose-600"></i> 6. สถานที่ (Place / Google Map)</span>
+                <span class="text-[10px] text-slate-500 font-normal">ค้นหาบนแผนที่</span>
+              </label>
+              
+              <div class="flex gap-1.5">
+                <input type="text" id="formPlace" oninput="debounceUpdateMap(this.value)" value="ออนไลน์ (Online)" placeholder="ระบุชื่อสถานที่..." class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white outline-none focus:ring-2 focus:ring-blue-600 transition">
+                <button type="button" onclick="searchGoogleMap()" class="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-medium shrink-0 transition flex items-center gap-1 shadow-sm">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+                <a id="openGMapBtn" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="px-2.5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-medium shrink-0 transition flex items-center" title="เปิด Google Maps">
+                  <i class="fa-brands fa-google text-rose-500"></i>
+                </a>
+              </div>
+
+              <div class="flex items-center gap-1 flex-wrap pt-2">
+                <span class="text-[10px] text-slate-400 font-medium">แนะนำ:</span>
+                <button type="button" onclick="setQuickPlace('สำนักงานศึกษาธิการจังหวัดเชียงใหม่')" class="text-[10px] px-2 py-0.5 bg-white hover:bg-slate-200 border border-slate-200 rounded-md text-slate-700 transition">ศธจ.เชียงใหม่</button>
+                <button type="button" onclick="setQuickPlace('โรงแรมคุ้มภูคำ เชียงใหม่')" class="text-[10px] px-2 py-0.5 bg-white hover:bg-slate-200 border border-slate-200 rounded-md text-slate-700 transition">รร.คุ้มภูคำ</button>
+                <button type="button" onclick="setQuickPlace('โรงแรมเชียงใหม่ออคิด')" class="text-[10px] px-2 py-0.5 bg-white hover:bg-slate-200 border border-slate-200 rounded-md text-slate-700 transition">รร.เชียงใหม่ออคิด</button>
+                <button type="button" onclick="setQuickPlace('ออนไลน์ (Online)')" class="text-[10px] px-2 py-0.5 bg-white hover:bg-slate-200 border border-slate-200 rounded-md text-slate-700 transition">ออนไลน์</button>
+              </div>
+            </div>
+
+            <div id="googleMapWrapper" class="w-full h-44 sm:h-48 rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-200 relative mt-2">
+              <iframe id="googleMapIframe" class="w-full h-full border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=%E0%B8%AA%E0%B8%B3%E0%B8%99%E0%B8%B1%E0%B8%81%E0%B8%87%E0%B8%B2%E0%B8%99%E0%B8%A8%E0%B8%B6%E0%B8%81%E0%B8%A9%E0%B8%B2%E0%B8%98%E0%B8%B4%E0%B8%81%E0%B8%B2%E0%B8%A3%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B9%80%E0%B8%8A%E0%B8%B5%E0%B8%A2%E0%B8%87%E0%B9%83%E0%B8%8HM&t=&z=15&ie=UTF8&iwloc=&output=embed"></iframe>
+              <div id="onlinePlaceHint" class="hidden absolute inset-0 bg-slate-900/85 text-white flex flex-col items-center justify-center text-center p-3">
+                <i class="fa-solid fa-laptop-code text-2xl mb-1.5 text-blue-400"></i>
+                <span class="text-xs font-semibold">การอบรมรูปแบบออนไลน์ (Online)</span>
+                <span class="text-[10px] text-slate-300">ระบบบันทึกเป็น "ออนไลน์ (Online)"</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BOTTOM SECTION: LINKS & RESOURCES -->
+        <div class="space-y-2 bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80">
+          <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5 pb-1 border-b border-slate-200">
+            <i class="fa-solid fa-link text-slate-600"></i> ลิงก์ระบบที่เกี่ยวข้อง (System URLs & Resources)
+          </h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 pt-1">
+            
+            <!-- 1. Registration -->
+            <div id="regCardContainer" class="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 transition">
+              <div class="flex items-center justify-between gap-1">
+                <label class="block font-semibold text-xs text-blue-800 flex items-center gap-1 truncate">
+                  <i class="fa-solid fa-user-plus"></i> ลิงก์สมัครอบรม
+                </label>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold border border-slate-200 shrink-0">
+                  <button type="button" onclick="toggleRegistrationOption(true)" id="btnRegOn" class="px-2 py-0.5 rounded-md bg-blue-600 text-white font-semibold transition shadow-2xs">เปิด</button>
+                  <button type="button" onclick="toggleRegistrationOption(false)" id="btnRegOff" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition">ปิด</button>
+                </div>
+              </div>
+              <div id="regInputArea" class="space-y-1">
+                <input type="url" id="formLinkRegistration" placeholder="https://forms.gle/..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-blue-600 bg-slate-50/50">
+              </div>
+              <div id="regDisabledNotice" class="hidden py-1 px-2 text-center bg-slate-50 rounded-lg border border-slate-200/60">
+                <span class="text-[11px] text-slate-400 font-medium">🚫 ปิดรับสมัคร</span>
+              </div>
+            </div>
+
+            <!-- 2. Names -->
+            <div id="nameCardContainer" class="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 transition">
+              <div class="flex items-center justify-between gap-1">
+                <label class="block font-semibold text-xs text-amber-800 flex items-center gap-1 truncate">
+                  <i class="fa-solid fa-list-check"></i> ลิงก์รายชื่อผู้สมัคร
+                </label>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold border border-slate-200 shrink-0">
+                  <button type="button" onclick="toggleNameOption(true)" id="btnNameOn" class="px-2 py-0.5 rounded-md bg-amber-600 text-white font-semibold transition shadow-2xs">เปิด</button>
+                  <button type="button" onclick="toggleNameOption(false)" id="btnNameOff" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition">ปิด</button>
+                </div>
+              </div>
+              <div id="nameInputArea" class="space-y-1">
+                <input type="url" id="formLinkName" placeholder="https://docs.google.com/..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-amber-600 bg-slate-50/50">
+              </div>
+              <div id="nameDisabledNotice" class="hidden py-1 px-2 text-center bg-slate-50 rounded-lg border border-slate-200/60">
+                <span class="text-[11px] text-slate-400 font-medium">🚫 ปิดแสดงรายชื่อ</span>
+              </div>
+            </div>
+
+            <!-- 3. Materials -->
+            <div id="matCardContainer" class="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 transition">
+              <div class="flex items-center justify-between gap-1">
+                <label class="block font-semibold text-xs text-purple-800 flex items-center gap-1 truncate">
+                  <i class="fa-solid fa-file-lines"></i> ลิงก์เอกสาร (2 URL)
+                </label>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold border border-slate-200 shrink-0">
+                  <button type="button" onclick="toggleMaterialOption(true)" id="btnMatOn" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition">เปิด</button>
+                  <button type="button" onclick="toggleMaterialOption(false)" id="btnMatOff" class="px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs">ปิด</button>
+                </div>
+              </div>
+              <div id="matInputArea" class="space-y-1 hidden">
+                <input type="url" id="formLinkMaterial1" placeholder="URL 1: สไลด์ / Canva..." class="w-full px-2.5 py-1 border border-slate-200 rounded-md text-[11px] outline-none focus:ring-1 focus:ring-purple-600 bg-slate-50/50">
+                <input type="url" id="formLinkMaterial2" placeholder="URL 2: เอกสาร / Drive..." class="w-full px-2.5 py-1 border border-slate-200 rounded-md text-[11px] outline-none focus:ring-1 focus:ring-purple-600 bg-slate-50/50">
+              </div>
+              <div id="matDisabledNotice" class="py-1 px-2 text-center bg-slate-50 rounded-lg border border-slate-200/60">
+                <span class="text-[11px] text-slate-400 font-medium">🚫 ไม่มีเอกสารประกอบ</span>
+              </div>
+            </div>
+
+            <!-- 4. Recheck -->
+            <div id="recheckCardContainer" class="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 transition">
+              <div class="flex items-center justify-between gap-1">
+                <label class="block font-semibold text-xs text-teal-800 flex items-center gap-1 truncate">
+                  <i class="fa-solid fa-user-check"></i> ตรวจความถูกต้อง
+                </label>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold border border-slate-200 shrink-0">
+                  <button type="button" onclick="toggleRecheckOption(true)" id="btnRecheckOn" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition">เปิด</button>
+                  <button type="button" onclick="toggleRecheckOption(false)" id="btnRecheckOff" class="px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs">ปิด</button>
+                </div>
+              </div>
+              <div id="recheckInputArea" class="space-y-1 hidden">
+                <input type="url" id="formLinkRecheck" placeholder="https://docs.google.com/..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-teal-600 bg-slate-50/50">
+              </div>
+              <div id="recheckDisabledNotice" class="py-1 px-2 text-center bg-slate-50 rounded-lg border border-slate-200/60">
+                <span class="text-[11px] text-slate-400 font-medium">🚫 ปิดตรวจความถูกต้อง</span>
+              </div>
+            </div>
+
+            <!-- 5. Certificate -->
+            <div id="certCardContainer" class="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 transition">
+              <div class="flex items-center justify-between gap-1">
+                <label class="block font-semibold text-xs text-emerald-800 flex items-center gap-1 truncate">
+                  <i class="fa-solid fa-award"></i> ลิงก์รับเกียรติบัตร
+                </label>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold border border-slate-200 shrink-0">
+                  <button type="button" onclick="toggleCertificateOption(true)" id="btnCertOn" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition">เปิด</button>
+                  <button type="button" onclick="toggleCertificateOption(false)" id="btnCertOff" class="px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs">ปิด</button>
+                </div>
+              </div>
+              <div id="certInputArea" class="space-y-1 hidden">
+                <input type="url" id="formLinkCertificated" value="" placeholder="https://script.google.com/..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-600 bg-slate-50/50 text-slate-700">
+              </div>
+              <div id="certDisabledNotice" class="py-1 px-2 text-center bg-slate-50 rounded-lg border border-slate-200/60">
+                <span class="text-[11px] text-slate-400 font-medium">🚫 ไม่มีเกียรติบัตร</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- POST-TRAINING OUTCOMES & SUMMARIES -->
+        <div class="space-y-2 bg-gradient-to-r from-rose-50/50 via-indigo-50/40 to-slate-50/60 p-4 rounded-2xl border border-indigo-100/80">
+          <div class="flex items-center justify-between pb-1 border-b border-indigo-100/60">
+            <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <i class="fa-solid fa-book-open-reader text-indigo-600"></i> ผลการอบรม & การถอดบทเรียน (Post-Training Outcomes)
+            </h4>
+            <span class="text-[10px] text-indigo-600 font-medium bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
+              บันทึกลง Column M & N
+            </span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div id="padletCardContainer" class="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 transition">
+              <div class="flex items-center justify-between gap-1">
+                <label class="block font-semibold text-xs text-rose-800 flex items-center gap-1 truncate">
+                  <i class="fa-solid fa-comments text-rose-600"></i> ลิงก์สรุปความคิดเห็น (Padlet / Google Docs)
+                </label>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold border border-slate-200 shrink-0">
+                  <button type="button" onclick="togglePadletOption(true)" id="btnPadletOn" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition">เปิด</button>
+                  <button type="button" onclick="togglePadletOption(false)" id="btnPadletOff" class="px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs">ปิด</button>
+                </div>
+              </div>
+              <div id="padletInputArea" class="space-y-1 hidden">
+                <input type="url" id="formLinkPadletSummary" placeholder="https://docs.google.com/document/d/..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-rose-500 bg-slate-50/50">
+              </div>
+              <div id="padletDisabledNotice" class="py-1 px-2 text-center bg-slate-50 rounded-lg border border-slate-200/60">
+                <span class="text-[11px] text-slate-400 font-medium">🚫 ยังไม่มีสรุปความคิดเห็น</span>
+              </div>
+            </div>
+
+            <div id="transcriptCardContainer" class="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 transition">
+              <div class="flex items-center justify-between gap-1">
+                <label class="block font-semibold text-xs text-indigo-800 flex items-center gap-1 truncate">
+                  <i class="fa-solid fa-microphone-lines text-indigo-600"></i> ลิงก์ถอดเทปสรุปภาพรวม (Google Docs)
+                </label>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-semibold border border-slate-200 shrink-0">
+                  <button type="button" onclick="toggleTranscriptOption(true)" id="btnTranscriptOn" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition">เปิด</button>
+                  <button type="button" onclick="toggleTranscriptOption(false)" id="btnTranscriptOff" class="px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs">ปิด</button>
+                </div>
+              </div>
+              <div id="transcriptInputArea" class="space-y-1 hidden">
+                <input type="url" id="formLinkTranscriptSummary" placeholder="https://docs.google.com/document/d/..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-indigo-500 bg-slate-50/50">
+              </div>
+              <div id="transcriptDisabledNotice" class="py-1 px-2 text-center bg-slate-50 rounded-lg border border-slate-200/60">
+                <span class="text-[11px] text-slate-400 font-medium">🚫 ยังไม่มีการถอดเทปสรุป</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- FORM ACTION BUTTONS -->
+        <div class="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100">
+          <button type="button" onclick="closeCourseModal()" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition text-xs sm:text-sm">
+            ยกเลิก
+          </button>
+          <button type="submit" id="saveCourseSubmitBtn" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-md transition flex items-center justify-center gap-2 text-xs sm:text-sm active:scale-95">
+            <i class="fa-solid fa-cloud-arrow-up"></i> บันทึกลง Google Sheet
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    let currentAdminPin = null;
+    let allCoursesData = [];
+    let sortAscending = false;
+    let mapDebounceTimer = null;
+    
+    // Toggle States for Resources
+    let isRegistrationEnabled = true;
+    let isNameEnabled = true;
+    let isMaterialEnabled = false;
+    let isRecheckEnabled = false;
+    let isCertificateEnabled = false;
+    let isPadletEnabled = false;
+    let isTranscriptEnabled = false;
+
+    function toggleRegistrationOption(enable) {
+      isRegistrationEnabled = enable;
+      const btnOn = document.getElementById('btnRegOn');
+      const btnOff = document.getElementById('btnRegOff');
+      const inputArea = document.getElementById('regInputArea');
+      const notice = document.getElementById('regDisabledNotice');
+      if (enable) {
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md bg-blue-600 text-white font-semibold transition shadow-2xs';
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.remove('hidden');
+        if (notice) notice.classList.add('hidden');
+      } else {
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.add('hidden');
+        if (notice) notice.classList.remove('hidden');
+      }
+    }
+
+    function toggleNameOption(enable) {
+      isNameEnabled = enable;
+      const btnOn = document.getElementById('btnNameOn');
+      const btnOff = document.getElementById('btnNameOff');
+      const inputArea = document.getElementById('nameInputArea');
+      const notice = document.getElementById('nameDisabledNotice');
+      if (enable) {
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md bg-amber-600 text-white font-semibold transition shadow-2xs';
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.remove('hidden');
+        if (notice) notice.classList.add('hidden');
+      } else {
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.add('hidden');
+        if (notice) notice.classList.remove('hidden');
+      }
+    }
+
+    function toggleMaterialOption(enable) {
+      isMaterialEnabled = enable;
+      const btnOn = document.getElementById('btnMatOn');
+      const btnOff = document.getElementById('btnMatOff');
+      const inputArea = document.getElementById('matInputArea');
+      const notice = document.getElementById('matDisabledNotice');
+      if (enable) {
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md bg-purple-600 text-white font-semibold transition shadow-2xs';
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.remove('hidden');
+        if (notice) notice.classList.add('hidden');
+      } else {
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.add('hidden');
+        if (notice) notice.classList.remove('hidden');
+      }
+    }
+
+    function toggleRecheckOption(enable) {
+      isRecheckEnabled = enable;
+      const btnOn = document.getElementById('btnRecheckOn');
+      const btnOff = document.getElementById('btnRecheckOff');
+      const inputArea = document.getElementById('recheckInputArea');
+      const notice = document.getElementById('recheckDisabledNotice');
+      if (enable) {
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md bg-teal-600 text-white font-semibold transition shadow-2xs';
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.remove('hidden');
+        if (notice) notice.classList.add('hidden');
+      } else {
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.add('hidden');
+        if (notice) notice.classList.remove('hidden');
+      }
+    }
+
+    function toggleCertificateOption(enable) {
+      isCertificateEnabled = enable;
+      const btnOn = document.getElementById('btnCertOn');
+      const btnOff = document.getElementById('btnCertOff');
+      const inputArea = document.getElementById('certInputArea');
+      const notice = document.getElementById('certDisabledNotice');
+      const inputField = document.getElementById('formLinkCertificated');
+      if (enable) {
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md bg-emerald-600 text-white font-semibold transition shadow-2xs';
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.remove('hidden');
+        if (notice) notice.classList.add('hidden');
+        if (inputField && !inputField.value.trim()) {
+          inputField.value = 'https://script.google.com/macros/s/AKfycbwEKynG_L-2HeuEU3PzlTu8he1PzAK2AGS_b3RRlk-pFDy6WrwuwwTQVZArG8NI-fbS/exec';
+        }
+      } else {
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.add('hidden');
+        if (notice) notice.classList.remove('hidden');
+      }
+    }
+
+    function togglePadletOption(enable) {
+      isPadletEnabled = enable;
+      const btnOn = document.getElementById('btnPadletOn');
+      const btnOff = document.getElementById('btnPadletOff');
+      const inputArea = document.getElementById('padletInputArea');
+      const notice = document.getElementById('padletDisabledNotice');
+      if (enable) {
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.remove('hidden');
+        if (notice) notice.classList.add('hidden');
+      } else {
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.add('hidden');
+        if (notice) notice.classList.remove('hidden');
+      }
+    }
+
+    function toggleTranscriptOption(enable) {
+      isTranscriptEnabled = enable;
+      const btnOn = document.getElementById('btnTranscriptOn');
+      const btnOff = document.getElementById('btnTranscriptOff');
+      const inputArea = document.getElementById('transcriptInputArea');
+      const notice = document.getElementById('transcriptDisabledNotice');
+      if (enable) {
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md bg-indigo-600 text-white font-semibold transition shadow-2xs';
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.remove('hidden');
+        if (notice) notice.classList.add('hidden');
+      } else {
+        if (btnOff) btnOff.className = 'px-2 py-0.5 rounded-md bg-rose-600 text-white font-semibold transition shadow-2xs';
+        if (btnOn) btnOn.className = 'px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-800 transition';
+        if (inputArea) inputArea.classList.add('hidden');
+        if (notice) notice.classList.remove('hidden');
+      }
+    }
+
+    const SPREADSHEET_ID = '14ZTGU9GJXXE0Kld8DSeeMG8wCQxooDgyIB2qKhKol-I';
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwmirtLgrcLXwddAtvOjHaUivrmWz_y9xofAt18972A65REyfBZBvN7AKJ7cuouTRIH/exec';
+    let gasApiUrl = localStorage.getItem('TRAINING_GAS_API_URL') || DEFAULT_GAS_URL;
+
+    function isGasEnvironment() {
+      return (typeof google !== 'undefined' && google.script && google.script.run);
+    }
+
+    function setSelectValueOrAdd(selectElem, val) {
+      if (!selectElem || !val) return;
+      let exists = false;
+      for (let i = 0; i < selectElem.options.length; i++) {
+        if (selectElem.options[i].value === val) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) {
+        selectElem.add(new Option(val, val));
+      }
+      selectElem.value = val;
+    }
+
+    function initTime24Dropdowns() {
+      const startSelect = document.getElementById('formStartTime24');
+      const endSelect = document.getElementById('formEndTime24');
+      if (!startSelect || !endSelect) return;
+      startSelect.innerHTML = '';
+      endSelect.innerHTML = '';
+      for (let h = 0; h < 24; h++) {
+        for (let m of ['00', '30']) {
+          const hh = h.toString().padStart(2, '0');
+          const timeVal = `${hh}:${m}`;
+          startSelect.add(new Option(timeVal, timeVal));
+          endSelect.add(new Option(timeVal, timeVal));
+        }
+      }
+      startSelect.value = "13:00";
+      endSelect.value = "16:00";
+    }
+
+    const THAI_MONTHS = [
+      "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+      "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+    ];
+
+    function formatThaiDateString(isoDate) {
+      if (!isoDate) return '';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      const year = parseInt(parts[0], 10) + 543;
+      const month = THAI_MONTHS[parseInt(parts[1], 10) - 1] || '';
+      const day = parseInt(parts[2], 10);
+      return `${day} ${month} ${year}`;
+    }
+
+    function parseScheduleDetails(dateStr) {
+      let parsedIsoDate = '';
+      let parsedStartTime = '13:00';
+      let parsedEndTime = '16:00';
+      if (!dateStr || typeof dateStr !== 'string') {
+        const todayIso = new Date().toISOString().split('T')[0];
+        return { isoDate: todayIso, startTime: parsedStartTime, endTime: parsedEndTime };
+      }
+      const cleanStr = dateStr.trim();
+      const timeMatch = cleanStr.match(/(\d{1,2})[.:](\d{2})\s*(?:-|ถึง|to)\s*(\d{1,2})[.:](\d{2})/i);
+      if (timeMatch) {
+        const sh = timeMatch[1].padStart(2, '0');
+        const sm = timeMatch[2];
+        const eh = timeMatch[3].padStart(2, '0');
+        const em = timeMatch[4];
+        parsedStartTime = `${sh}:${sm}`;
+        parsedEndTime = `${eh}:${em}`;
+      }
+
+      let matchedThaiMonth = false;
+      for (let m = 0; m < THAI_MONTHS.length; m++) {
+        const monthName = THAI_MONTHS[m];
+        if (cleanStr.includes(monthName)) {
+          matchedThaiMonth = true;
+          const parts = cleanStr.split(monthName);
+          const dayMatch = parts[0].match(/(\d{1,2})\s*$/) || parts[0].match(/(\d{1,2})/);
+          const day = dayMatch ? parseInt(dayMatch[1], 10) : 1;
+          
+          const yearMatch = parts[1].match(/(\d{4})/);
+          let year = yearMatch ? parseInt(yearMatch[1], 10) : 2569;
+          if (year > 2400) year -= 543;
+          const yyyy = year.toString().padStart(4, '0');
+          const mm = (m + 1).toString().padStart(2, '0');
+          const dd = day.toString().padStart(2, '0');
+          parsedIsoDate = `${yyyy}-${mm}-${dd}`;
+          break;
+        }
+      }
+      if (!matchedThaiMonth) {
+        const isoMatch = cleanStr.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (isoMatch) {
+          let y = parseInt(isoMatch[1], 10);
+          if (y > 2400) y -= 543;
+          const yyyy = y.toString().padStart(4, '0');
+          const mm = parseInt(isoMatch[2], 10).toString().padStart(2, '0');
+          const dd = parseInt(isoMatch[3], 10).toString().padStart(2, '0');
+          parsedIsoDate = `${yyyy}-${mm}-${dd}`;
+        } else {
+          const dmyMatch = cleanStr.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+          if (dmyMatch) {
+            let y = parseInt(dmyMatch[3], 10);
+            if (y > 2400) y -= 543;
+            const yyyy = y.toString().padStart(4, '0');
+            const mm = parseInt(dmyMatch[2], 10).toString().padStart(2, '0');
+            const dd = parseInt(dmyMatch[1], 10).toString().padStart(2, '0');
+            parsedIsoDate = `${yyyy}-${mm}-${dd}`;
+          }
+        }
+      }
+      if (!parsedIsoDate) {
+        parsedIsoDate = new Date().toISOString().split('T')[0];
+      }
+      return { isoDate: parsedIsoDate, startTime: parsedStartTime, endTime: parsedEndTime };
+    }
+
+    function parseThaiDateToTimestamp(dateStr) {const x=schedule16({date:dateStr});return x?new Date(x.y,x.m-1,x.d).getTime():0;}
+
+    function updateDatePreview() {
+      const dateVal = document.getElementById('formDatePicker').value;
+      const preview = document.getElementById('datePreviewLabel');
+      preview.innerText = dateVal ? `(${formatThaiDateString(dateVal)})` : '';
+    }
+
+    function updateGoogleMapEmbed(query) {
+      const iframe = document.getElementById('googleMapIframe');
+      const openBtn = document.getElementById('openGMapBtn');
+      const onlineHint = document.getElementById('onlinePlaceHint');
+      const cleanQuery = (query || '').trim();
+      if (!cleanQuery || cleanQuery === 'ออนไลน์ (Online)' || cleanQuery.toLowerCase() === 'online') {
+        if (onlineHint) onlineHint.classList.remove('hidden');
+        if (openBtn) openBtn.href = 'https://www.google.com/maps';
+        return;
+      }
+      if (onlineHint) onlineHint.classList.add('hidden');
+      
+      const searchQuery = (cleanQuery.includes('เชียงใหม่') || cleanQuery.startsWith('http')) 
+        ? cleanQuery 
+        : `${cleanQuery} เชียงใหม่`;
+      
+      const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(searchQuery)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+      if (iframe) iframe.src = embedUrl;
+      if (openBtn) {
+        openBtn.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanQuery)}`;
+      }
+    }
+
+    function searchGoogleMap() {
+      const val = document.getElementById('formPlace').value;
+      updateGoogleMapEmbed(val);
+    }
+
+    function debounceUpdateMap(val) {
+      clearTimeout(mapDebounceTimer);
+      mapDebounceTimer = setTimeout(() => {
+        updateGoogleMapEmbed(val);
+      }, 500);
+    }
+
+    function setQuickPlace(placeName) {
+      const input = document.getElementById('formPlace');
+      input.value = placeName;
+      updateGoogleMapEmbed(placeName);
+    }
+
+    function handleTypeChange(val) {
+      const placeInput = document.getElementById('formPlace');
+      if (val === 'online') {
+        placeInput.value = 'ออนไลน์ (Online)';
+      } else {
+        if (placeInput.value === 'ออนไลน์ (Online)') {
+          placeInput.value = 'สำนักงานศึกษาธิการจังหวัดเชียงใหม่';
+        }
+      }
+      updateGoogleMapEmbed(placeInput.value);
+    }
+
+    async function fetchData() {
+      document.getElementById('loading').classList.remove('hidden');
+      try { const res = isGasEnvironment() ? await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getTrainingPortalData()) : await (await fetch(gasApiUrl+'?action=getData&t='+Date.now())).json(); renderData(res); }
+      catch(e){renderData({success:false,message:'เชื่อมต่อ API ไม่สำเร็จ กรุณาตรวจสอบ Deployment'});}
+    }
+
+    function renderData(res) {
+      document.getElementById('loading').classList.add('hidden');
+      if (!res || !res.success) {
+        Swal.fire({ icon: 'error', title: 'ข้อผิดพลาด', text: res ? res.message : 'ไม่สามารถดึงข้อมูลได้' });
+        return;
+      }
+      document.getElementById('contentArea').classList.remove('hidden');
+      allCoursesData = res.courses || [];
+      updateYears();
+      
+      const openCount = allCoursesData.filter(c => c.status === 'เปิดการอบรม' || c.status === 'open').length;
+      const completedCount = allCoursesData.length - openCount;
+      
+      document.getElementById('statCourseCount').innerText = `${allCoursesData.length} หลักสูตร`;
+      document.getElementById('statOpenCount').innerText = openCount;
+      document.getElementById('statCompletedCount').innerText = completedCount;
+      filterCourses();
+      route17();
+    }
+
+    const PAGE_SIZE = 5;
+    let currentPage = 1;
+    let currentFilteredCourses = [];
+
+    function toggleSortOrder() {
+      sortAscending = !sortAscending;
+      const label = document.getElementById('sortOrderLabel');
+      label.innerText = sortAscending ? 'เรียงวันที่ (เก่าไปใหม่)' : 'เรียงวันที่ (ล่าสุดก่อน)';
+      filterCourses(true);
+    }
+
+    function setQuickStatusFilter(status) {
+      document.getElementById('statusFilter').value = status;
+      filterCourses();
+    }
+
+    function resetCourseFilters() {
+      document.getElementById('courseSearchInput').value = '';
+      document.getElementById('typeFilter').value = 'all';
+      document.getElementById('statusFilter').value = 'all';
+      document.getElementById('yearFilter').value = 'all';
+      filterCourses();
+    }
+
+    function courseYear(c){const t=parseThaiDateToTimestamp(c.date);if(!t)return '';const d=new Date(t);const m=d.getMonth()+1;const mode=document.getElementById('yearMode').value;return String(d.getFullYear()+543+(mode==='fiscal'&&m>=10?1:mode==='academic'&&m<5?-1:0));}
+    function updateYears(){const el=document.getElementById('yearFilter'),prev=el.value;el.replaceChildren(new Option('ทุกปี','all'));[...new Set(allCoursesData.map(courseYear).filter(Boolean))].sort().reverse().forEach(y=>el.add(new Option(y,y)));el.value=[...el.options].some(o=>o.value===prev)?prev:'all';}
+    function filterCourses(keepPage = false) {
+      const search = (document.getElementById('courseSearchInput').value || '').toLowerCase().trim();
+      const typeFilter = document.getElementById('typeFilter').value;
+      const statusFilter = document.getElementById('statusFilter').value;
+
+      currentFilteredCourses = allCoursesData.filter(c => {
+        const matchSearch = !search || 
+          (c.topic && c.topic.toLowerCase().includes(search)) || 
+          (c.target && c.target.toLowerCase().includes(search)) ||
+          (c.place && c.place.toLowerCase().includes(search));
+        
+        const matchType = (typeFilter === 'all') || (c.type === typeFilter);
+        let matchStatus = true;
+        if (statusFilter === 'open') {
+          matchStatus = (c.status === 'เปิดการอบรม' || c.status === 'open');
+        } else if (statusFilter === 'completed') {
+          matchStatus = (c.status === 'อบรมเสร็จแล้ว' || c.status === 'closed' || c.status === 'close' || c.status === 'completed');
+        }
+        return matchSearch && matchType && matchStatus && (document.getElementById('yearFilter').value==='all'||courseYear(c)===document.getElementById('yearFilter').value);
+      });
+
+      currentFilteredCourses.sort((a, b) => {
+        const timeA = parseThaiDateToTimestamp(a.date);
+        const timeB = parseThaiDateToTimestamp(b.date);
+        return sortAscending ? (timeA - timeB) : (timeB - timeA);
+      });
+
+      if (!keepPage) {
+        currentPage = 1;
+      }
+      renderCurrentPage();
+    }
+
+    function renderCurrentPage() {
+      const totalItems = currentFilteredCourses.length;
+      const totalPages = Math.ceil(totalItems / PAGE_SIZE) || 1;
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+      const startIndex = (currentPage - 1) * PAGE_SIZE;
+      const endIndex = Math.min(startIndex + PAGE_SIZE, totalItems);
+      const pageCourses = currentFilteredCourses.slice(startIndex, endIndex);
+
+      const listContainer = document.getElementById('courseList');
+      if (listContainer) {
+        listContainer.classList.remove('animate-page-slide');
+        void listContainer.offsetWidth;
+        listContainer.classList.add('animate-page-slide');
+      }
+
+      renderSmartDashboard16();
+      document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('bg-blue-700',b.dataset.view===trainingView);b.classList.toggle('text-white',b.dataset.view===trainingView);b.setAttribute('aria-pressed',String(b.dataset.view===trainingView));});
+      document.getElementById('trainingCalendar').classList.toggle('hidden',trainingView!=='calendar');
+      listContainer.classList.toggle('hidden',trainingView==='calendar');
+      listContainer.classList.toggle('grid',trainingView==='grid');
+      listContainer.classList.toggle('lg:grid-cols-2',trainingView==='grid');
+      listContainer.classList.toggle('gap-4',trainingView==='grid');
+      listContainer.classList.toggle('space-y-4',trainingView!=='grid');
+      if(trainingView==='calendar'){document.getElementById('paginationContainer').classList.add('hidden');document.getElementById('pageSummaryBanner').classList.add('hidden');renderTrainingCalendar();return;}
+      renderCourseList(pageCourses, startIndex);
+      updatePaginationControls(totalItems, totalPages, startIndex, endIndex, pageCourses.length);
+    }
+
+    function updatePaginationControls(totalItems, totalPages, startIndex, endIndex, currentPageCount) {
+      const pagContainer = document.getElementById('paginationContainer');
+      const pageSummaryBanner = document.getElementById('pageSummaryBanner');
+      const pageRangeText = document.getElementById('pageRangeText');
+      const totalCoursesText = document.getElementById('totalCoursesText');
+      const pageCountSummaryText = document.getElementById('pageCountSummaryText');
+      const prevBtn = document.getElementById('prevPageBtn');
+      const nextBtn = document.getElementById('nextPageBtn');
+      const pageNumBtns = document.getElementById('pageNumberButtons');
+
+      const summaryCurrentBadge = document.getElementById('pageSummaryCurrentBadge');
+      const summaryRange = document.getElementById('pageSummaryRange');
+      const summaryTotal = document.getElementById('pageSummaryTotal');
+      const summaryPageBadge = document.getElementById('pageSummaryPageBadge');
+
+      if (totalItems === 0) {
+        if (pagContainer) pagContainer.classList.add('hidden');
+        if (pageSummaryBanner) {
+          pageSummaryBanner.classList.add('hidden');
+          pageSummaryBanner.classList.remove('flex');
+        }
+        return;
+      }
+
+      if (pageSummaryBanner) {
+        pageSummaryBanner.classList.remove('hidden');
+        pageSummaryBanner.classList.add('flex');
+        if (summaryCurrentBadge) summaryCurrentBadge.innerText = `หน้านี้: ${currentPageCount} หลักสูตร`;
+        if (summaryRange) summaryRange.innerText = `${startIndex + 1} - ${endIndex}`;
+        if (summaryTotal) summaryTotal.innerText = `${totalItems}`;
+        if (summaryPageBadge) summaryPageBadge.innerHTML = `<i class="fa-regular fa-file-lines text-slate-500"></i> Page ${currentPage} of ${totalPages} (หน้า ${currentPage}/${totalPages})`;
+      }
+
+      if (pagContainer) {
+        pagContainer.classList.remove('hidden');
+      }
+      if (pageRangeText) pageRangeText.innerText = `${startIndex + 1} - ${endIndex}`;
+      if (totalCoursesText) totalCoursesText.innerText = totalItems;
+      if (pageCountSummaryText) pageCountSummaryText.innerText = `${currentPageCount} courses on this page (${currentPageCount} หลักสูตรในหน้านี้)`;
+
+      if (prevBtn) prevBtn.disabled = (currentPage <= 1);
+      if (nextBtn) nextBtn.disabled = (currentPage >= totalPages);
+
+      if (pageNumBtns) {
+        pageNumBtns.innerHTML = '';
+        for (let i = 1; i <= totalPages; i++) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.innerText = i;
+          if (i === currentPage) {
+            btn.className = 'w-8 h-8 rounded-xl bg-slate-900 text-white font-bold text-xs shadow-sm transition scale-105';
+          } else {
+            btn.className = 'w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-medium text-xs border border-slate-200 shadow-2xs hover:scale-105 transition';
+            btn.onclick = () => goToPage(i);
+          }
+          pageNumBtns.appendChild(btn);
+        }
+      }
+    }
+
+    function goToPreviousPage() {
+      if (currentPage > 1) {
+        currentPage--;
+        renderCurrentPage();
+        scrollToCourseList();
+      }
+    }
+
+    function goToNextPage() {
+      const totalPages = Math.ceil(currentFilteredCourses.length / PAGE_SIZE) || 1;
+      if (currentPage < totalPages) {
+        currentPage++;
+        renderCurrentPage();
+        scrollToCourseList();
+      }
+    }
+
+    function goToPage(pageNum) {
+      currentPage = pageNum;
+      renderCurrentPage();
+      scrollToCourseList();
+    }
+
+    function scrollToCourseList() {
+      const target = document.getElementById('courseList');
+      if (target) {
+        const offset = 90;
+        const bodyRect = document.body.getBoundingClientRect().top;
+        const elementRect = target.getBoundingClientRect().top;
+        const elementPosition = elementRect - bodyRect;
+        const offsetPosition = elementPosition - offset;
+        window.scrollTo({
+          top: Math.max(0, offsetPosition),
+          behavior: 'smooth'
+        });
+      }
+    }
+
+    function renderCourseList(courses, startIndex = 0) {
+      const listContainer = document.getElementById('courseList');
+      listContainer.innerHTML = '';
+
+      if (courses.length === 0) {
+        listContainer.innerHTML = `
+          <div class="card-academic rounded-3xl p-12 text-center text-slate-400 space-y-3 border">
+            <i class="fa-regular fa-folder-open text-4xl text-slate-300"></i>
+            <p class="text-sm font-semibold text-slate-700">ไม่พบรายการหลักสูตรที่ตรงกับเงื่อนไข</p>
+            <div class="flex justify-center gap-2 pt-1">
+              <button onclick="resetCourseFilters()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition">
+                ล้างตัวกรองทั้งหมด
+              </button>
+              <button onclick="fetchData()" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1">
+                <i class="fa-solid fa-rotate text-xs"></i> รีเฟรชข้อมูล
+              </button>
+            </div>
+          </div>`;
+        return;
+      }
+
+      courses.forEach((item, index) => {
+        const card = document.createElement('div');
+        const isOpen = (item.status === 'เปิดการอบรม' || item.status === 'open');
+        const isEven = (index % 2 === 0);
+        const itemSeqNumber = startIndex + index + 1;
+
+        if (isOpen) {
+          card.className = `card-academic course-card rounded-2xl p-4 sm:p-5 border shadow-sm space-y-3.5 course-card-open-${isEven ? '0' : '1'}`;
+        } else {
+          card.className = `card-academic course-card rounded-2xl p-4 sm:p-5 border shadow-2xs space-y-3.5 course-card-closed-${isEven ? '0' : '1'}`;
+        }
+
+        // 🌟 ป้ายลำดับที่แบบใหม่: สีสดใส เด่นชัด + Animated NEW Icon สำหรับหลักสูตรที่กำลังเปิดอบรม
+        let seqBadge = '';
+        if (isOpen) {
+          seqBadge = `
+            <div class="inline-flex items-center gap-1.5">
+              <!-- Animated NEW Icon (Flaticon Animated Icon พร้อม Fallback) -->
+              <div class="inline-flex items-center shrink-0 animate-badge-pop" title="เปิดการอบรมใหม่">
+                <img 
+                  src="https://cdn-icons-gif.flaticon.com/16767/16767133.gif" 
+                  alt="NEW" 
+                  class="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow-sm -mr-1"
+                  onerror="this.onerror=null; this.parentElement.innerHTML='<span class=\'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white shadow-sm animate-pulse mr-1\'><i class=\'fa-solid fa-sparkles text-amber-300 text-[9px]\'></i>NEW</span>';"
+                />
+              </div>
+              <!-- ปุ่มลำดับที่ สดใส เด่นตา (Gradient Blue-Indigo with Glow) -->
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs sm:text-[13px] font-extrabold bg-gradient-to-r from-blue-600 via-indigo-600 to-sky-500 text-white shadow-md shadow-blue-500/25 border border-white/30 tracking-tight" title="หลักสูตรลำดับที่ ${itemSeqNumber}">
+                <i class="fa-solid fa-bookmark text-amber-300 text-[11px]"></i>
+                <span>ลำดับที่ ${itemSeqNumber}</span>
+              </span>
+            </div>
+          `;
+        } else {
+          // หลักสูตรที่เสร็จสิ้นแล้ว: โทนสีสุภาพ ชัดเจน สบายตา
+          seqBadge = `
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs sm:text-[13px] font-bold bg-slate-700 hover:bg-slate-800 text-white shadow-xs border border-slate-600/40 tracking-tight" title="หลักสูตรลำดับที่ ${itemSeqNumber}">
+              <i class="fa-regular fa-circle-check text-slate-300 text-[11px]"></i>
+              <span>ลำดับที่ ${itemSeqNumber}</span>
+            </span>
+          `;
+        }
+
+        const statusBadge = isOpen 
+          ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> เปิดการอบรม</span>'
+          : '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> อบรมเสร็จแล้ว</span>';
+
+        let typeBadge = '';
+        if (item.type === 'online') {
+          typeBadge = '<span class="text-xs text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-lg font-medium border border-blue-200/70"><i class="fa-solid fa-globe mr-1"></i>Online</span>';
+        } else if (item.type === 'onsite') {
+          typeBadge = '<span class="text-xs text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-lg font-medium border border-slate-200"><i class="fa-solid fa-building-columns mr-1"></i>Onsite</span>';
+        } else {
+          typeBadge = '<span class="text-xs text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-lg font-medium border border-purple-200/70"><i class="fa-solid fa-rotate mr-1"></i>Hybrid</span>';
+        }
+
+        let placeDisplay = '';
+        if (item.place && item.place !== 'ออนไลน์ (Online)') {
+          const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.place)}`;
+          placeDisplay = `
+            <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs text-slate-700 hover:text-rose-700 bg-slate-50 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-slate-200 hover:border-rose-200 transition" title="ดูตำแหน่งบน Google Maps">
+              <i class="fa-solid fa-location-dot text-rose-600"></i>
+              <span class="font-medium">${escapeHtml(item.place)}</span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i>
+            </a>`;
+        } else {
+          placeDisplay = `
+            <span class="inline-flex items-center gap-1.5 text-xs text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-100">
+              <i class="fa-solid fa-laptop text-blue-500"></i> ออนไลน์ (Online)
+            </span>`;
+        }
+
+        const sanitizeUrl = safeUrl;
+
+        // 1. Registration
+        const regUrl = sanitizeUrl(item.linkRegistration);
+        const hasReg = !!regUrl;
+        const regBtn = hasReg
+          ? `<a href="${regUrl}" target="_blank" rel="noopener noreferrer" class="py-2 px-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-xs">
+              <i class="fa-solid fa-user-plus text-[11px]"></i> สมัครอบรม
+            </a>`
+          : `<button disabled class="py-2 px-2.5 bg-slate-100 text-slate-400 rounded-xl font-medium text-xs cursor-not-allowed flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-user-plus text-[11px]"></i> สมัครอบรม
+            </button>`;
+
+        // 2. Names
+        const nameUrl = sanitizeUrl(item.linkName);
+        const hasNames = !!nameUrl;
+        const nameBtn = hasNames
+          ? `<a href="${nameUrl}" target="_blank" rel="noopener noreferrer" class="py-2 px-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-xs">
+              <i class="fa-solid fa-list-check text-[11px]"></i> รายชื่อผู้สมัคร
+            </a>`
+          : `<button disabled class="py-2 px-2.5 bg-slate-100 text-slate-400 rounded-xl font-medium text-xs cursor-not-allowed flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-list-check text-[11px]"></i> รายชื่อผู้สมัคร
+            </button>`;
+
+        // 3. Materials
+        const matLinks = (item.linkMaterials || []).map(sanitizeUrl).filter(Boolean);
+        const hasMat = matLinks.length > 0;
+        let matBtn = '';
+        if (hasMat) {
+          matBtn = `<button onclick="openMaterialsPopup('${encodeItem(item)}')" class="py-2 px-2.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-xs">
+            <i class="fa-solid fa-file-lines text-[11px]"></i> เอกสารประกอบ ${matLinks.length > 1 ? `(${matLinks.length})` : ''}
+          </button>`;
+        } else {
+          matBtn = `<button disabled class="py-2 px-2.5 bg-slate-100 text-slate-400 rounded-xl font-medium text-xs cursor-not-allowed flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-file-lines text-[11px]"></i> เอกสารประกอบ
+          </button>`;
+        }
+
+        // 4. Recheck
+        const recheckUrl = sanitizeUrl(item.linkRecheck);
+        const hasRecheck = !!recheckUrl;
+        const recheckBtn = hasRecheck
+          ? `<a href="${recheckUrl}" target="_blank" rel="noopener noreferrer" class="py-2 px-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-xs" title="คลิกเพื่อตรวจสอบความถูกต้องของรายชื่อ">
+              <i class="fa-solid fa-user-check text-[11px]"></i> ตรวจความถูกต้อง
+            </a>`
+          : `<button disabled class="py-2 px-2.5 bg-slate-100 text-slate-400 rounded-xl font-medium text-xs cursor-not-allowed flex items-center justify-center gap-1.5" title="ไม่มีลิงก์ตรวจสอบความถูกต้อง">
+              <i class="fa-solid fa-user-check text-[11px]"></i> ตรวจความถูกต้อง
+            </button>`;
+
+        // 5. Certificate
+        const certUrl = sanitizeUrl(item.linkCertificated);
+        const hasCert = !!certUrl;
+        const certBtn = hasCert
+          ? `<a href="${certUrl}" target="_blank" rel="noopener noreferrer" class="py-2 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-xs">
+              <i class="fa-solid fa-award text-[11px]"></i> รับเกียรติบัตร
+            </a>`
+          : `<button disabled class="py-2 px-2.5 bg-slate-100 text-slate-400 rounded-xl font-medium text-xs cursor-not-allowed flex items-center justify-center gap-1.5" title="ไม่มีเกียรติบัตรสำหรับหลักสูตรนี้">
+              <i class="fa-solid fa-award text-[11px]"></i> ไม่มีเกียรติบัตร
+            </button>`;
+
+        // Post-Training Outcomes
+        const padletUrl = sanitizeUrl(item.linkPadlet || item.linkPadletSummary);
+        const transcriptUrl = sanitizeUrl(item.linkSummary || item.linkTranscriptSummary);
+        const hasPadlet = !!padletUrl;
+        const hasTranscript = !!transcriptUrl;
+        let outcomeSection = '';
+
+        if (hasPadlet || hasTranscript) {
+          const padletBadge = hasPadlet
+            ? `<a href="${padletUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition shadow-2xs group" title="เปิดดูสรุปความคิดเห็นของเพื่อนครูจาก Padlet">
+                <i class="fa-solid fa-comments text-rose-600"></i>
+                <span>สรุปความคิดเห็น (Padlet)</span>
+                <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-rose-400 group-hover:text-rose-700"></i>
+              </a>`
+            : '';
+
+          const transcriptBadge = hasTranscript
+            ? `<a href="${transcriptUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition shadow-2xs group" title="เปิดดูการถอดเทปและสรุปภาพรวมการอบรม">
+                <i class="fa-solid fa-microphone-lines text-indigo-600"></i>
+                <span>ถอดเทปสรุปภาพรวม</span>
+                <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-indigo-400 group-hover:text-indigo-700"></i>
+              </a>`
+            : '';
+
+          outcomeSection = `
+            <div class="mt-2 pt-2.5 border-t border-dashed border-indigo-200/80 bg-gradient-to-r from-rose-50/40 via-indigo-50/30 to-slate-50/50 p-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <i class="fa-solid fa-book-open-reader text-indigo-600"></i>
+                <span>ผลการอบรม & ถอดบทเรียน:</span>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                ${padletBadge}
+                ${transcriptBadge}
+              </div>
+            </div>
+          `;
+        }
+
+        let adminActionTools = '';
+        if (currentAdminPin) {
+          adminActionTools = `
+            <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
+              <span class="text-[11px] text-slate-400">บันทึกเมื่อ: ${escapeHtml(item.timestamp || '-')}</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button onclick="editCourseEntry('${encodeItem(item)}')" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg transition flex items-center gap-1 font-semibold">
+                  <i class="fa-solid fa-pen-to-square text-amber-600"></i> แก้ไขหลักสูตร
+                </button>
+                <button onclick="duplicateCourse('${encodeItem(item)}')" class="px-2 py-1 bg-indigo-50 text-indigo-800 rounded-lg">ทำสำเนา</button>
+                <button onclick="quickStatus('${encodeItem(item)}')" class="px-2 py-1 bg-blue-50 text-blue-800 rounded-lg">เปลี่ยนสถานะ</button>
+                <button onclick="deleteCourseEntry('${encodeItem(item)}')" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg transition flex items-center gap-1 font-medium">
+                  <i class="fa-solid fa-trash text-rose-500"></i> ลบ
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              ${seqBadge}
+              ${statusBadge}
+              ${typeBadge}
+              <span class="text-xs bg-slate-100/90 text-slate-700 font-medium px-2.5 py-0.5 rounded-lg border border-slate-200/80">
+                🎯 ${escapeHtml(item.target)}
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-slate-600 flex items-center gap-1.5 font-medium">
+                <i class="fa-regular fa-calendar-days text-slate-400"></i> ${escapeHtml(item.date)}
+              </span>
+            </div>
+          </div>
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-snug tracking-tight">
+              ${escapeHtml(item.topic)}
+            </h3>
+            <div class="mt-1.5">${placeDisplay}</div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-1 border-t border-slate-100">
+            ${regBtn}
+            ${nameBtn}
+            ${matBtn}
+            ${recheckBtn}
+            ${certBtn}
+          </div>
+          ${outcomeSection}
+          ${smartExtras16(item)}
+          ${adminActionTools}
+        `;
+        if (!currentAdminPin) addPublicPoster171(card, item);
+        listContainer.appendChild(card);
       });
     }
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'เปิดแบบฟอร์มไม่สำเร็จ', text: err.message || String(err) });
-  }
-}
 
-// ---------------- Public: track a submitted school request ----------------
-
-async function openTrainingRequestStatus() {
-  const result = await Swal.fire({
-    title: 'ติดตามสถานะคำขออบรม',
-    html: '<div class="text-left space-y-3"><div><label class="block text-xs font-semibold mb-1">รหัสคำขอ</label><input id="trTrackId" class="swal2-input !m-0 !w-full" placeholder="รหัสคำขอที่ได้รับหลังส่งแบบฟอร์ม"></div><div><label class="block text-xs font-semibold mb-1">หมายเลขโทรศัพท์ผู้ประสานงาน</label><input id="trTrackPhone" class="swal2-input !m-0 !w-full" placeholder="เบอร์โทรศัพท์เดียวกับที่ใช้ส่งคำขอ"></div></div>',
-    showCancelButton: true,
-    confirmButtonText: 'ตรวจสอบสถานะ',
-    cancelButtonText: 'ยกเลิก',
-    showLoaderOnConfirm: true,
-    preConfirm: async () => {
-      const requestId = document.getElementById('trTrackId').value.trim();
-      const phone = document.getElementById('trTrackPhone').value.trim();
-      if (!requestId || !phone) { Swal.showValidationMessage('กรุณากรอกรหัสคำขอและหมายเลขโทรศัพท์'); return false; }
-      try {
-        const response = await trainingPublicApi({ action: 'getRequestStatus', requestId: requestId, phone: phone });
-        if (!response || !response.success) throw new Error(response && response.message || 'ไม่พบข้อมูลคำขอ');
-        return response;
-      } catch (err) {
-        Swal.showValidationMessage(escapeHtml(err.message || String(err)));
-        return false;
+    function openMaterialsPopup(encodedJson) {
+      const course = JSON.parse(decodeURIComponent(encodedJson));
+      const links = (course.linkMaterials || []).filter(x=>safeUrl(x));
+      if (links.length === 1) {
+        window.open(links[0], '_blank','noopener,noreferrer');
+        return;
       }
+      let html = `
+        <div class="text-left space-y-2.5 pt-2">
+          <p class="text-xs text-slate-600 font-medium">หลักสูตร: <strong>${escapeHtml(course.topic)}</strong></p>
+          <div class="space-y-2">`;
+      
+      links.forEach((url, idx) => {
+        html += `
+          <a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 bg-purple-50 hover:bg-purple-100/70 border border-purple-200 rounded-xl transition text-left text-xs text-purple-950 font-semibold group">
+            <span class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-purple-200 text-purple-900 flex items-center justify-center font-bold text-[11px]">${idx + 1}</span>
+              <span class="truncate max-w-[280px]">${escapeHtml(url)}</span>
+            </span>
+            <i class="fa-solid fa-arrow-up-right-from-square text-purple-400 group-hover:text-purple-700"></i>
+          </a>`;
+      });
+      html += `</div></div>`;
+      Swal.fire({
+        title: 'เอกสารประกอบการบรรยาย',
+        html: html,
+        showConfirmButton: false,
+        showCloseButton: true
+      });
     }
-  });
-  if (result.isConfirmed && result.value) {
-    const data = result.value;
-    await Swal.fire({
-      icon: 'info',
-      title: 'สถานะคำขอของสถานศึกษา',
-      html: `<div class="text-left space-y-2"><p><strong>โรงเรียน:</strong> ${escapeHtml(data.schoolName || '-')}</p><p><strong>หลักสูตร:</strong> ${escapeHtml(data.courseName || '-')}</p><p><strong>สถานะ:</strong> <span class="font-bold text-blue-700">${escapeHtml(data.status || '-')}</span></p><p><strong>หมายเหตุจากเจ้าหน้าที่:</strong> ${escapeHtml(data.adminNote || 'ยังไม่มีหมายเหตุ')}</p></div>`,
-      confirmButtonText: 'ปิด'
-    });
-  }
-}
 
-// ---------------- Admin: manage school requests ----------------
+    async function adminApi(payload){
+      if(payload.action!=='login')payload.token=currentAdminPin;
+      if(isGasEnvironment())return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).adminAction(payload));
+      if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasApiUrl))throw Error('API URL ไม่ถูกต้อง');
+      const res=await fetch(gasApiUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});if(!res.ok)throw Error('HTTP '+res.status);return res.json();
+    }
+    function logoutUI(){currentAdminPin=null;document.getElementById('adminStatusBar').classList.add('hidden');document.getElementById('adminBtnLabel').innerText='ผู้ดูแลระบบ';filterCourses(true);if(course17){custom17=null;route17();}}
+    async function openAdminModal(){
+      if(currentAdminPin){try{await adminApi({action:'logout'});}catch(e){}logoutUI();return;}
+      const result=await Swal.fire({title:'เข้าสู่ระบบผู้ดูแล',input:'password',showCancelButton:true,confirmButtonText:'เข้าสู่ระบบ',showLoaderOnConfirm:true,preConfirm:async password=>{try{const r=await adminApi({action:'login',password});if(!r.success)throw Error(r.message);return r.token;}catch(e){Swal.showValidationMessage(escapeHtml(e.message));return false;}}});
+      if(result.isConfirmed&&result.value){currentAdminPin=result.value;document.getElementById('adminStatusBar').classList.remove('hidden');document.getElementById('adminBtnLabel').innerText='ออกจากระบบ';await fetchData();}
+    }
+    function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+    function safeUrl(v){try{const u=new URL(String(v));return ['http:','https:'].includes(u.protocol)?escapeHtml(u.href):'';}catch(e){return '';}}
+    function encodeItem(v){return encodeURIComponent(JSON.stringify(v)).replace(/'/g,'%27');}
+    function newRequest(){return crypto.randomUUID ? crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');}
+    async function adminMutation(action,c,status){if(!currentAdminPin||!c.courseId)return;try{const r=await adminApi({action,courseId:c.courseId,originalRequestId:c.saveRequestId||'',requestId:newRequest(),status});if(!r.success)throw Error(r.message);await fetchData();Swal.fire({icon:'success',title:'สำเร็จ',text:r.message});}catch(e){Swal.fire({icon:'error',title:'ไม่ยืนยันผล',text:e.message+' กรุณารีเฟรชเพื่อตรวจสอบ'});}}
+    function duplicateCourse(encoded){editCourseEntry(encoded);editIdentity=null;document.getElementById('formRowId').value='';document.getElementById('formOriginalTopic').value='';document.getElementById('formTopic').value+=' (สำเนา)';document.getElementById('modalFormTitle').innerText='ทำสำเนาหลักสูตรใหม่ — ตรวจสอบวันและลิงก์ก่อนบันทึก';}
+    async function quickStatus(encoded){const c=JSON.parse(decodeURIComponent(encoded));const status=['open','เปิดการอบรม'].includes(c.status)?'อบรมเสร็จแล้ว':'เปิดการอบรม';const q=await Swal.fire({title:'เปลี่ยนสถานะ?',text:c.topic+' → '+status,showCancelButton:true});if(q.isConfirmed)adminMutation('quickStatus',c,status);}
+    async function openTrash(){try{const r=await adminApi({action:'trash'});if(!r.success)throw Error(r.message);if(!r.courses.length){Swal.fire('ถังขยะว่าง');return;}const q=await Swal.fire({title:'ถังขยะ — เลือกเพื่อกู้คืน',input:'select',inputOptions:Object.fromEntries(r.courses.map((c,i)=>[i,c.topic+' ('+c.deletedAt+')'])),showCancelButton:true,confirmButtonText:'กู้คืน'});if(q.isConfirmed)await adminMutation('restore',r.courses[Number(q.value)]);}catch(e){Swal.fire({icon:'error',text:e.message});}}
+    async function openAudit(){try{const r=await adminApi({action:'audit'});if(!r.success)throw Error(r.message);Swal.fire({title:'ประวัติ 100 รายการล่าสุด',width:850,html:'<div class="text-left overflow-auto max-h-96">'+r.entries.map(x=>'<p class="border-b py-2 text-xs">'+x.map(escapeHtml).join(' · ')+'</p>').join('')+'</div>'});}catch(e){Swal.fire({icon:'error',text:e.message});}}
 
-async function openTrainingRequestsAdmin() {
-  try {
-    const result = await adminApi({ action: 'requestsList' });
-    if (!result.success) throw new Error(result.message || 'โหลดคำขอไม่สำเร็จ');
-    const requests = result.requests || [];
-    if (!requests.length) {
-      await Swal.fire({ icon: 'info', title: 'ยังไม่มีคำขอจากโรงเรียน', text: 'เมื่อโรงเรียนส่งแบบฟอร์ม รายการจะแสดงในส่วนนี้' });
-      return;
+
+    let saveInProgress = false;
+    let pendingSave = null;
+    let editIdentity = null;
+
+    function openNewCourseForm() {
+      if (saveInProgress) return;
+      pendingSave = null;
+      editIdentity = null;
+      document.getElementById('courseForm').reset();
+      document.getElementById('formRowId').value = '';
+      document.getElementById('formOriginalTopic').value = '';
+      document.getElementById('modalFormTitle').innerText = 'บันทึกข้อมูลหลักสูตรการอบรมใหม่ (Training Course)';
+      
+      const todayIso = new Date().toISOString().split('T')[0];
+      document.getElementById('formDatePicker').value = todayIso;
+      document.getElementById('formStartTime24').value = '13:00';
+      document.getElementById('formEndTime24').value = '16:00';
+      document.getElementById('formType').value = 'online';
+      document.getElementById('formStatus').value = 'เปิดการอบรม';
+      document.getElementById('formPlace').value = 'ออนไลน์ (Online)';
+      
+      document.getElementById('formLinkRegistration').value = '';
+      document.getElementById('formLinkName').value = '';
+      document.getElementById('formLinkRecheck').value = '';
+      document.getElementById('formLinkMaterial1').value = '';
+      document.getElementById('formLinkMaterial2').value = '';
+      document.getElementById('formLinkCertificated').value = '';
+      document.getElementById('formLinkPadletSummary').value = '';
+      document.getElementById('formLinkTranscriptSummary').value = '';
+
+      toggleRegistrationOption(true);
+      toggleNameOption(true);
+      toggleMaterialOption(false);
+      toggleRecheckOption(false);
+      toggleCertificateOption(false);
+      togglePadletOption(false);
+      toggleTranscriptOption(false);
+      
+      updateDatePreview();
+      updateGoogleMapEmbed('ออนไลน์ (Online)');
+      document.getElementById('courseModal').classList.remove('hidden');
     }
 
-    const pendingCount = requests.filter(item => item.status === 'รอตรวจสอบ').length;
-    const approvedCount = requests.filter(item => item.status === 'อนุมัติ / เตรียมจัดอบรม' || item.status === 'จัดกำหนดการอบรมแล้ว').length;
-    const schoolCount = new Set(requests.map(item => item.schoolName)).size;
-    const participantCount = requests.reduce((sum, item) => sum + Number(item.expectedParticipants || 0), 0);
-    const courseCounts = {};
-    requests.forEach(item => {
-      const name = item.courseName || item.otherCourseName || 'ไม่ระบุหลักสูตร';
-      courseCounts[name] = (courseCounts[name] || 0) + 1;
-    });
-    const topCourse = Object.keys(courseCounts).sort((a, b) => courseCounts[b] - courseCounts[a])[0] || '-';
-    const options = requests.map((item, index) => `<option value="${index}">${escapeHtml(item.schoolName)} | ${escapeHtml(item.courseName || item.otherCourseName || '-')} | ${escapeHtml(item.status)}</option>`).join('');
-
-    const selected = await Swal.fire({
-      title: `คำขอจากโรงเรียน (${requests.length})`,
-      html: `<div class="text-left space-y-3">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div class="rounded-lg bg-blue-50 border border-blue-100 p-2"><p class="text-[10px] text-blue-700">คำขอทั้งหมด</p><p class="text-xl font-bold text-blue-900">${requests.length}</p></div>
-          <div class="rounded-lg bg-amber-50 border border-amber-100 p-2"><p class="text-[10px] text-amber-700">รอตรวจสอบ</p><p class="text-xl font-bold text-amber-900">${pendingCount}</p></div>
-          <div class="rounded-lg bg-emerald-50 border border-emerald-100 p-2"><p class="text-[10px] text-emerald-700">อนุมัติ/จัดแล้ว</p><p class="text-xl font-bold text-emerald-900">${approvedCount}</p></div>
-          <div class="rounded-lg bg-violet-50 border border-violet-100 p-2"><p class="text-[10px] text-violet-700">โรงเรียน / ผู้เข้าอบรม</p><p class="text-xl font-bold text-violet-900">${schoolCount} / ${participantCount}</p></div>
-        </div>
-        <div class="rounded-lg bg-slate-50 border p-3"><p class="text-xs text-slate-500">หลักสูตรที่มีคำขอมากที่สุด</p><p class="font-bold text-sm">${escapeHtml(topCourse)} <span class="text-xs font-normal text-slate-500">(${courseCounts[topCourse] || 0} คำขอ)</span></p></div>
-        <div><label class="block text-xs font-semibold mb-1">เลือกรายการคำขอเพื่อดูรายละเอียดและพิจารณา</label><select id="trAdminRequestSelect" class="swal2-select !m-0 !w-full"><option value="">-- เลือกคำขอ --</option>${options}</select></div>
-      </div>`,
-      showCancelButton: true,
-      confirmButtonText: 'ดูรายละเอียด',
-      cancelButtonText: 'ปิด',
-      width: 800,
-      preConfirm: () => {
-        const value = document.getElementById('trAdminRequestSelect').value;
-        if (value === '') { Swal.showValidationMessage('กรุณาเลือกรายการคำขอ'); return false; }
-        return Number(value);
+    function openEditCourseSelector() {
+      if (allCoursesData.length === 0) {
+        Swal.fire({ icon: 'info', title: 'ยังไม่มีหลักสูตรในระบบ', text: 'กรุณาบันทึกหลักสูตรใหม่ก่อน' });
+        return;
       }
-    });
-    if (selected.isConfirmed && selected.value !== undefined) {
-      await editTrainingRequestAdmin(requests[selected.value]);
+      const inputOptions = {};
+      allCoursesData.forEach((c, idx) => {
+        inputOptions[idx] = `${idx + 1}. ${c.topic} (${c.date})`;
+      });
+      Swal.fire({
+        title: 'เลือกหลักสูตรที่ต้องการแก้ไข',
+        input: 'select',
+        inputOptions: inputOptions,
+        inputPlaceholder: '-- เลือกหลักสูตรที่ต้องการแก้ไข --',
+        showCancelButton: true,
+        confirmButtonText: 'เปิดแบบฟอร์มแก้ไข',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#0f172a'
+      }).then((result) => {
+        if (result.isConfirmed && result.value !== undefined && result.value !== '') {
+          const selectedCourse = allCoursesData[parseInt(result.value, 10)];
+          if (selectedCourse) {
+            editCourseEntry(encodeURIComponent(JSON.stringify(selectedCourse)));
+          }
+        }
+      });
     }
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'ไม่สามารถเปิดรายการคำขอได้', text: err.message || String(err) });
-  }
-}
 
-async function editTrainingRequestAdmin(item) {
-  const statuses = ['รอตรวจสอบ', 'อยู่ระหว่างพิจารณา', 'อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'];
-  const statusOptions = statuses.map(status => `<option value="${escapeHtml(status)}" ${item.status === status ? 'selected' : ''}>${escapeHtml(status)}</option>`).join('');
-  const html = `
-    <div class="text-left space-y-3 max-h-[60vh] overflow-y-auto">
-      <div class="rounded-xl bg-slate-50 border p-3 text-sm space-y-1">
-        <p><strong>โรงเรียน:</strong> ${escapeHtml(item.schoolName)}</p>
-        <p><strong>อำเภอ:</strong> ${escapeHtml(item.district || '-')}</p>
-        <p><strong>หลักสูตร:</strong> ${escapeHtml(item.courseName || item.otherCourseName || '-')}</p>
-        <p><strong>รายละเอียด:</strong> ${escapeHtml(item.details || '-')}</p>
-        <p><strong>วันที่ต้องการ:</strong> ${escapeHtml(item.startDate || '-')}${item.endDate ? ' ถึง ' + escapeHtml(item.endDate) : ''}</p>
-        <p><strong>รูปแบบ:</strong> ${escapeHtml(item.trainingType || '-')} | <strong>จำนวน:</strong> ${escapeHtml(item.expectedParticipants || '0')} คน</p>
-        <p><strong>กลุ่มเป้าหมาย:</strong> ${escapeHtml(item.targetGroup || '-')}</p>
-        <p><strong>สถานที่:</strong> ${escapeHtml(item.preferredPlace || '-')}</p>
-        <hr class="my-2"><p><strong>ผู้ประสานงาน:</strong> ${escapeHtml(item.coordinatorName || '-')} (${escapeHtml(item.coordinatorPosition || '-')})</p>
-        <p><strong>โทรศัพท์:</strong> ${escapeHtml(item.coordinatorPhone || '-')} | <strong>อีเมล:</strong> ${escapeHtml(item.coordinatorEmail || '-')}</p>
-        <p><strong>หมายเหตุจากโรงเรียน:</strong> ${escapeHtml(item.additionalNotes || '-')}</p>
-        <p class="text-xs text-slate-500 mt-2">รหัสคำขอ: ${escapeHtml(item.requestId)} | ส่งเมื่อ: ${escapeHtml(item.timestamp || '-')}</p>
-      </div>
-      <div><label class="block text-xs font-semibold mb-1">สถานะคำขอ</label><select id="trAdminReqStatus" class="swal2-select !m-0 !w-full">${statusOptions}</select></div>
-      <div><label class="block text-xs font-semibold mb-1">บันทึกจากเจ้าหน้าที่ / เหตุผล</label><textarea id="trAdminReqNote" class="swal2-textarea !m-0 !w-full" rows="3" maxlength="2000">${escapeHtml(item.adminNote || '')}</textarea></div>
-    </div>`;
+    function editCourseEntry(encodedJson) {
+      if (saveInProgress) return;
+      pendingSave = null;
+      const course = JSON.parse(decodeURIComponent(encodedJson));
+      editIdentity = {topic: course.topic, requestId: course.saveRequestId || "", courseId:course.courseId};
+      document.getElementById('courseForm').reset();
+      document.getElementById('formRowId').value = course.rowId || '';
+      document.getElementById('formOriginalTopic').value = course.topic || '';
+      document.getElementById('modalFormTitle').innerText = `แก้ไขข้อมูลหลักสูตร: ${course.topic}`;
+      document.getElementById('formTopic').value = course.topic || '';
+      document.getElementById('formTarget').value = course.target || '';
+      document.getElementById('formType').value = course.type || 'online';
+      document.getElementById('formStatus').value = course.status || 'เปิดการอบรม';
+      document.getElementById('formPlace').value = course.place || 'ออนไลน์ (Online)';
+      
+      const regVal = course.linkRegistration || '';
+      document.getElementById('formLinkRegistration').value = regVal;
+      toggleRegistrationOption(!!(regVal && (regVal.startsWith('http://') || regVal.startsWith('https://'))));
 
-  const result = await Swal.fire({
-    title: 'พิจารณาคำขอจากโรงเรียน',
-    html: html,
-    width: 800,
-    showCancelButton: true,
-    confirmButtonText: 'บันทึกผลการพิจารณา',
-    cancelButtonText: 'ปิด',
-    showLoaderOnConfirm: true,
-    preConfirm: async () => {
-      try {
-        const response = await adminApi({
-          action: 'requestUpdate',
-          requestId: item.requestId,
-          status: document.getElementById('trAdminReqStatus').value,
-          adminNote: document.getElementById('trAdminReqNote').value
-        });
-        if (!response.success) throw new Error(response.message || 'บันทึกไม่สำเร็จ');
-        return response;
-      } catch (err) {
-        Swal.showValidationMessage(escapeHtml(err.message || String(err)));
-        return false;
+      const nameVal = course.linkName || '';
+      document.getElementById('formLinkName').value = nameVal;
+      toggleNameOption(!!(nameVal && (nameVal.startsWith('http://') || nameVal.startsWith('https://'))));
+
+      const links = course.linkMaterials || [];
+      document.getElementById('formLinkMaterial1').value = links[0] || '';
+      document.getElementById('formLinkMaterial2').value = links[1] || '';
+      const hasMatUrls = links.some(u => u && (u.startsWith('http://') || u.startsWith('https://')));
+      toggleMaterialOption(hasMatUrls);
+
+      const recheckVal = course.linkRecheck || '';
+      document.getElementById('formLinkRecheck').value = recheckVal;
+      toggleRecheckOption(!!(recheckVal && (recheckVal.startsWith('http://') || recheckVal.startsWith('https://'))));
+
+      const certVal = course.linkCertificated || '';
+      if (certVal && (certVal.startsWith('http://') || certVal.startsWith('https://'))) {
+        toggleCertificateOption(true);
+        document.getElementById('formLinkCertificated').value = certVal;
+      } else {
+        toggleCertificateOption(false);
+        document.getElementById('formLinkCertificated').value = '';
       }
+
+      const padletVal = course.linkPadlet || course.linkPadletSummary || '';
+      document.getElementById('formLinkPadletSummary').value = padletVal;
+      togglePadletOption(!!(padletVal && (padletVal.startsWith('http://') || padletVal.startsWith('https://'))));
+
+      const summaryVal = course.linkSummary || course.linkTranscriptSummary || '';
+      document.getElementById('formLinkTranscriptSummary').value = summaryVal;
+      toggleTranscriptOption(!!(summaryVal && (summaryVal.startsWith('http://') || summaryVal.startsWith('https://'))));
+
+      const schedule = parseScheduleDetails(course.date || '');
+      document.getElementById('formDatePicker').value = schedule.isoDate;
+      setSelectValueOrAdd(document.getElementById('formStartTime24'), schedule.startTime);
+      setSelectValueOrAdd(document.getElementById('formEndTime24'), schedule.endTime);
+      updateDatePreview();
+      updateGoogleMapEmbed(course.place || 'ออนไลน์ (Online)');
+      document.getElementById('courseModal').classList.remove('hidden');
     }
-  });
-  if (result.isConfirmed && result.value) {
-    await Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: result.value.message || 'อัปเดตสถานะคำขอเรียบร้อยแล้ว' });
-    openTrainingRequestsAdmin();
-  }
-}
 
-// ---------------- Admin: manage Course Catalog dropdown ----------------
+    function closeCourseModal() {
+      if (saveInProgress) return;
+      document.getElementById('courseModal').classList.add('hidden');
+    }
 
-async function openCatalogAdmin() {
-  try {
-    const result = await adminApi({ action: 'catalogList' });
-    if (!result.success) throw new Error(result.message || 'โหลดรายการหลักสูตรไม่สำเร็จ');
-    const items = result.courses || [];
-    const rows = items.map(item => `
-      <div class="flex items-center justify-between gap-2 border-b py-2 text-left">
-        <div class="min-w-0"><p class="font-semibold text-sm break-words">${escapeHtml(item.name)}</p><p class="text-[11px] text-slate-500">${escapeHtml(item.category || 'ไม่จัดหมวดหมู่')} · ${item.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</p></div>
-        <button onclick="editTrainingCatalogItem('${encodeItem(item)}')" class="shrink-0 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-800 border border-blue-100 text-xs font-semibold">แก้ไข</button>
-      </div>`).join('');
-    await Swal.fire({
-      title: `รายการหลักสูตรสำหรับโรงเรียน (${items.length})`,
-      html: `<div class="text-left max-h-[55vh] overflow-y-auto px-1">${rows || '<p class="text-sm text-slate-500 py-4">ยังไม่มีรายการหลักสูตร</p>'}</div><button onclick="addTrainingCatalogItem()" class="mt-4 w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 text-sm font-bold"><i class="fa-solid fa-plus mr-1"></i> เพิ่มหลักสูตรใหม่</button>`,
-      width: 720,
-      showConfirmButton: false,
-      showCloseButton: true
-    });
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'ไม่สามารถจัดการรายการหลักสูตรได้', text: err.message || String(err) });
-  }
-}
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      if (saveInProgress) return;
+      const saveBtn = document.getElementById('saveCourseSubmitBtn');
+      const rawDate = document.getElementById('formDatePicker').value;
+      const formattedDate = formatThaiDateString(rawDate);
+      
+      const startTime24 = document.getElementById('formStartTime24').value.replace(':', '.');
+      const endTime24 = document.getElementById('formEndTime24').value.replace(':', '.');
+      const fullDateSchedule = `${formattedDate} เวลา ${startTime24} - ${endTime24} น.`;
+      const typeVal = document.getElementById('formType').value;
+      let finalPlace = document.getElementById('formPlace').value.trim();
+      if (!finalPlace) {
+        finalPlace = (typeVal === 'online') ? 'ออนไลน์ (Online)' : 'สำนักงานศึกษาธิการจังหวัดเชียงใหม่';
+      }
+      if (!currentAdminPin) return;
+      
+      const finalRegLink = isRegistrationEnabled ? document.getElementById('formLinkRegistration').value.trim() : '';
+      const finalNameLink = isNameEnabled ? document.getElementById('formLinkName').value.trim() : '';
+      const finalRecheckLink = isRecheckEnabled ? document.getElementById('formLinkRecheck').value.trim() : '';
+      const finalCertLink = isCertificateEnabled ? document.getElementById('formLinkCertificated').value.trim() : '';
+      const finalMat1 = isMaterialEnabled ? document.getElementById('formLinkMaterial1').value.trim() : '';
+      const finalMat2 = isMaterialEnabled ? document.getElementById('formLinkMaterial2').value.trim() : '';
+      const finalPadletLink = isPadletEnabled ? document.getElementById('formLinkPadletSummary').value.trim() : '';
+      const finalSummaryLink = isTranscriptEnabled ? document.getElementById('formLinkTranscriptSummary').value.trim() : '';
 
-function addTrainingCatalogItem() {
-  Swal.close();
-  setTimeout(() => editTrainingCatalogItem(''), 100);
-}
+      const payload = {
+        action: 'saveEntry',
+        operation: editIdentity ? 'update' : 'create',
+        originalRequestId: editIdentity ? editIdentity.requestId : '',
+        courseId: editIdentity ? editIdentity.courseId : "",
+        rowId: document.getElementById('formRowId').value,
+        originalTopic: document.getElementById('formOriginalTopic').value,
+        topic: document.getElementById('formTopic').value,
+        target: document.getElementById('formTarget').value,
+        date: fullDateSchedule,
+        type: typeVal,
+        place: finalPlace,
+        status: document.getElementById('formStatus').value,
+        hasCertificate: isCertificateEnabled,
+        linkRegistration: finalRegLink,
+        linkName: finalNameLink,
+        linkRecheck: finalRecheckLink,
+        linkCertificated: finalCertLink,
+        linkMaterial1: finalMat1,
+        linkMaterial2: finalMat2,
+        linkPadlet: finalPadletLink,
+        linkSummary: finalSummaryLink,
+        linkPadletSummary: finalPadletLink,
+        linkTranscriptSummary: finalSummaryLink
+      };
 
-function editTrainingCatalogItem(encoded) {
-  let item = {};
-  if (encoded) {
-    try { item = JSON.parse(decodeURIComponent(encoded)); }
-    catch (err) { item = {}; }
-  }
-  Swal.close();
-  setTimeout(async () => {
-    const html = `
-      <div class="text-left space-y-3">
-        <div><label class="block text-xs font-semibold mb-1">ชื่อหลักสูตร <span class="text-rose-500">*</span></label><input id="trCatName" class="swal2-input !m-0 !w-full" maxlength="250" value="${escapeHtml(item.name || '')}" placeholder="ชื่อหลักสูตร"></div>
-        <div><label class="block text-xs font-semibold mb-1">หมวดหมู่</label><input id="trCatCategory" class="swal2-input !m-0 !w-full" maxlength="150" value="${escapeHtml(item.category || '')}" placeholder="เช่น วิชาการ / เทคโนโลยี / การบริหาร"></div>
-        <div><label class="block text-xs font-semibold mb-1">รายละเอียดหลักสูตร</label><textarea id="trCatDescription" class="swal2-textarea !m-0 !w-full" rows="2" maxlength="1500">${escapeHtml(item.description || '')}</textarea></div>
-        <div><label class="block text-xs font-semibold mb-1">กลุ่มเป้าหมายเบื้องต้น</label><input id="trCatTarget" class="swal2-input !m-0 !w-full" maxlength="500" value="${escapeHtml(item.target || '')}" placeholder="เช่น ผู้บริหาร ครู บุคลากรทางการศึกษา"></div>
-        <div><label class="block text-xs font-semibold mb-1">ลำดับการแสดง</label><input id="trCatSort" type="number" min="1" class="swal2-input !m-0 !w-full" value="${escapeHtml(item.sortOrder || 9999)}"></div>
-        <label class="flex items-center gap-2 text-sm"><input id="trCatActive" type="checkbox" ${item.active === false ? '' : 'checked'}> เปิดให้โรงเรียนเลือกหลักสูตรนี้</label>
-      </div>`;
-    const result = await Swal.fire({
-      title: item.id ? 'แก้ไขรายการหลักสูตร' : 'เพิ่มรายการหลักสูตร',
-      html: html,
-      showCancelButton: true,
-      confirmButtonText: 'บันทึก',
-      cancelButtonText: 'ยกเลิก',
-      showLoaderOnConfirm: true,
-      preConfirm: async () => {
-        const name = document.getElementById('trCatName').value.trim();
-        if (!name) { Swal.showValidationMessage('กรุณาระบุชื่อหลักสูตร'); return false; }
-        try {
-          const response = await adminApi({
-            action: 'catalogSave',
-            id: item.id || '',
-            name: name,
-            category: document.getElementById('trCatCategory').value,
-            description: document.getElementById('trCatDescription').value,
-            target: document.getElementById('trCatTarget').value,
-            sortOrder: document.getElementById('trCatSort').value,
-            active: document.getElementById('trCatActive').checked
-          });
-          if (!response.success) throw new Error(response.message || 'บันทึกไม่สำเร็จ');
-          return response;
-        } catch (err) {
-          Swal.showValidationMessage(escapeHtml(err.message || String(err)));
-          return false;
+      // Reuse the same request ID when retrying an unchanged form.
+      const fingerprint = JSON.stringify(payload);
+      if (!pendingSave || pendingSave.fingerprint !== fingerprint) {
+        if (pendingSave) {
+          Swal.fire({ icon: 'warning', title: 'กรุณาตรวจสอบรายการเดิมก่อน', text: 'คำขอก่อนหน้าอาจบันทึกแล้ว กรุณารีเฟรชข้อมูลและตรวจสอบก่อนเริ่มแบบฟอร์มใหม่' });
+          return;
+        }
+        const requestId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+          ? window.crypto.randomUUID()
+          : Array.from(window.crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        pendingSave = { fingerprint, requestId };
+      }
+      payload.requestId = pendingSave.requestId;
+      saveInProgress = true;
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+
+      function unlockSave() {
+        saveInProgress = false;
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> บันทึกลง Google Sheet';
+      }
+      function onSaveResult(res) {
+        unlockSave();
+        if (res && res.success === true) {
+          pendingSave = null;
+          closeCourseModal();
+          Swal.fire({ icon: 'success', title: 'สำเร็จ', text: res.message, confirmButtonColor: '#0f172a' });
+          fetchData();
+        } else {
+          pendingSave = null;
+          Swal.fire({ icon: 'error', title: 'ยังไม่ยืนยันการบันทึก', text: (res && res.message || 'ไม่พบผลตอบกลับจากระบบ') + ' กรุณาตรวจสอบข้อมูลก่อนเริ่มรายการใหม่' });
         }
       }
-    });
-    if (result.isConfirmed && result.value) {
-      await Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: result.value.message || 'บันทึกรายการหลักสูตรแล้ว' });
-      openCatalogAdmin();
+      function onSaveFailure(err) {
+        unlockSave();
+        Swal.fire({ icon: 'warning', title: 'ยังไม่สามารถยืนยันผลบันทึก', text: 'คำขออาจบันทึกสำเร็จแล้ว กรุณาตรวจสอบ Google Sheet หรือกดบันทึกซ้ำโดยไม่แก้ไขข้อมูล ระบบจะใช้รหัสคำขอเดิม' });
+      }
+      adminApi(payload).then(onSaveResult).catch(onSaveFailure);
     }
-  }, 100);
+
+    async function deleteCourseEntry(encoded){const c=JSON.parse(decodeURIComponent(encoded));const r=await Swal.fire({title:'ย้ายลงถังขยะ?',text:c.topic,showCancelButton:true,confirmButtonText:'ย้ายลงถังขยะ'});if(r.isConfirmed)await adminMutation('deleteEntry',c);}
+
+
+    function openApiConfigModal() {
+      Swal.fire({
+        title: 'ตั้งค่า Google Apps Script Web App URL',
+        input: 'url',
+        inputLabel: 'สำหรับเชื่อมต่อข้อมูลเมื่อนำขึ้น Vercel / GitHub Pages',
+        inputValue: gasApiUrl,
+        inputPlaceholder: 'https://script.google.com/macros/s/.../exec',
+        showCancelButton: true,
+        confirmButtonText: 'บันทึกการเชื่อมต่อ',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#0f172a'
+      }).then((result) => {
+        if (result.isConfirmed && result.value) {
+          if(currentAdminPin){try{adminApi({action:'logout'});}catch(e){}logoutUI();}
+          gasApiUrl = result.value.trim();
+          localStorage.setItem('TRAINING_GAS_API_URL', gasApiUrl);
+          Swal.fire({ icon: 'success', title: 'บันทึก URL สำเร็จ', timer: 1200, showConfirmButton: false });
+          fetchData();
+        }
+      });
+    }
+
+    function setFontScale(level) {
+      const root = document.documentElement;
+      document.querySelectorAll('#btn-font-sm, #btn-font-md, #btn-font-lg').forEach(btn => {
+        btn.classList.remove('bg-white/20', 'font-bold', 'text-white');
+        btn.classList.add('text-white/70');
+      });
+      if (level === 'small') {
+        root.style.setProperty('--font-scale', '0.96');
+        document.getElementById('btn-font-sm').classList.add('bg-white/20', 'font-bold', 'text-white');
+      } else if (level === 'large') {
+        root.style.setProperty('--font-scale', '1.18');
+        document.getElementById('btn-font-lg').classList.add('bg-white/20', 'font-bold', 'text-white');
+      } else {
+        root.style.setProperty('--font-scale', '1.05');
+        document.getElementById('btn-font-md').classList.add('bg-white/20', 'font-bold', 'text-white');
+      }
+    }
+
+    function setAppTheme(theme) {
+      document.body.classList.remove('theme-academic', 'theme-forest', 'theme-warm');
+      document.querySelectorAll('#btn-thm-academic, #btn-thm-forest, #btn-thm-warm').forEach(btn => {
+        btn.classList.remove('bg-white/20', 'font-medium', 'text-white');
+        btn.classList.add('text-white/70');
+      });
+      if (theme === 'forest') {
+        document.body.classList.add('theme-forest');
+        document.getElementById('btn-thm-forest').classList.add('bg-white/20', 'font-medium', 'text-white');
+      } else if (theme === 'warm') {
+        document.body.classList.add('theme-warm');
+        document.getElementById('btn-thm-warm').classList.add('bg-white/20', 'font-medium', 'text-white');
+      } else {
+        document.body.classList.add('theme-academic');
+        document.getElementById('btn-thm-academic').classList.add('bg-white/20', 'font-medium', 'text-white');
+      }
+    }
+
+
+    // V1.6 — presentation-only additions, V1.5 mutation/API contract unchanged.
+    let trainingView='list', trainingMonth=null, trainingSelected=null;
+    const monthShort16=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+    function bangkokToday16(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+    function schedule16(c){
+      const raw=String(c.date||'').trim(); let y,m,d;
+      let q=raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?=\s|T|$)/);
+      if(q){y=+q[1];m=+q[2];d=+q[3];}else if(q=raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?=\s|$)/)){d=+q[1];m=+q[2];y=+q[3];}else{
+        for(let i=0;i<12;i++){const names=[THAI_MONTHS[i],monthShort16[i]];for(const n of names){if(!raw.includes(n))continue;const parts=raw.split(n);const a=parts[0].trim().match(/^(\d{1,2})$/), b=parts[1].trim().match(/^(\d{4})(?=\s|$)/);if(a&&b){d=+a[1];m=i+1;y=+b[1];break;}}if(y)break;}
+      }
+      if(y>2400)y-=543;if(!y||!m||!d||y<1900||y>2200)return null;
+      const dt=new Date(Date.UTC(y,m-1,d));if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d)return null;
+      const iso=dt.toISOString().slice(0,10);const t=raw.match(/(\d{1,2})[.:](\d{2})\s*(?:-|–|ถึง|to)\s*(\d{1,2})[.:](\d{2})/i);
+      let start=null,end=null;if(t&&+t[1]<24&&+t[3]<24&&+t[2]<60&&+t[4]<60){const time=(h,min)=>h.padStart(2,'0')+':'+min;const a=time(t[1],t[2]),b=time(t[3],t[4]);if(b>a){start=a;end=b;}}
+      return {iso,y,m,d,start,end};
+    }
+    function timing16(c,now=Date.now()){const x=schedule16(c);if(!x)return 'ไม่ทราบกำหนดการ';if(x.start){const a=Date.parse(x.iso+'T'+x.start+':00+07:00'),b=Date.parse(x.iso+'T'+x.end+':00+07:00');return now<a?'ยังไม่ถึงกำหนด':now<b?'กำลังอบรม':'ผ่านกำหนดแล้ว';}const today=bangkokToday16();return x.iso>today?'ยังไม่ถึงกำหนด':x.iso<today?'ผ่านกำหนดแล้ว':'อบรมวันนี้ (ไม่ระบุเวลา)';}
+    function readiness16(c){const valid=v=>{try{return ['http:','https:'].includes(new URL(v).protocol);}catch(e){return false;}};const checks=[['ชื่อหลักสูตร',!!String(c.topic||'').trim()],['กลุ่มเป้าหมาย',!!String(c.target||'').trim()],['วันที่และเวลา',!!schedule16(c)?.start],['รูปแบบและสถานที่',['online','onsite','hybrid'].includes(c.type)&&!!String(c.place||'').trim()]];const resources=[['สมัครอบรม',valid(c.linkRegistration)],['รายชื่อ',valid(c.linkName)],['เอกสาร',(c.linkMaterials||[]).some(valid)],['ตรวจความถูกต้อง',valid(c.linkRecheck)],['เกียรติบัตร',valid(c.linkCertificated)],['Padlet',valid(c.linkPadlet)],['สรุปผล',valid(c.linkSummary)]];return {checks,resources,ready:checks.filter(x=>x[1]).length};}
+    function showReadiness16(encoded){const c=JSON.parse(decodeURIComponent(encoded)),r=readiness16(c);Swal.fire({title:'ความพร้อมหลักสูตร',html:'<div class="text-left text-sm space-y-2"><p class="font-bold">'+escapeHtml(c.topic)+'</p><p>ข้อมูลพื้นฐาน '+r.ready+'/4</p>'+r.checks.map(([n,v])=>'<p>'+(v?'✓ ':'○ ')+n+'</p>').join('')+'<p class="font-bold mt-3">บริการเสริม (ไม่บังคับ)</p>'+r.resources.map(([n,v])=>'<p>'+(v?'✓ ':'○ ')+n+'</p>').join('')+'<p class="text-xs text-slate-500">ตรวจเฉพาะข้อมูลและรูปแบบ URL ไม่ได้ตรวจว่าลิงก์ปลายทางใช้งานได้จริง</p></div>'});}
+    function calendarLink16(c){const x=schedule16(c);if(!x)return '';const u=new URL('https://calendar.google.com/calendar/render');u.searchParams.set('action','TEMPLATE');u.searchParams.set('text',c.topic||'');u.searchParams.set('location',c.place||'');u.searchParams.set('details',c.target||'');const compact=x.iso.replace(/-/g,'');if(x.start){u.searchParams.set('dates',compact+'T'+x.start.replace(':','')+'00/'+compact+'T'+x.end.replace(':','')+'00');u.searchParams.set('ctz','Asia/Bangkok');}else{const next=new Date(Date.UTC(x.y,x.m-1,x.d+1)).toISOString().slice(0,10).replace(/-/g,'');u.searchParams.set('dates',compact+'/'+next);}return u.href;}
+    function smartExtras16(c){const link=calendarLink16(c),r=readiness16(c);return '<div class="flex flex-wrap items-center gap-2 text-xs"><span class="rounded-lg bg-slate-100 px-2 py-1 text-slate-700">'+escapeHtml(timing16(c))+'</span>'+(link?'<a class="rounded-lg border px-2 py-1 text-blue-700" target="_blank" rel="noopener noreferrer" href="'+escapeHtml(link)+'"><i class="fa-regular fa-calendar-plus"></i> Google Calendar</a>':'')+(currentAdminPin?'<button class="rounded-lg border px-2 py-1 text-teal-800" onclick="showReadiness16(\''+encodeItem(c)+'\')">ความพร้อม '+r.ready+'/4</button>':'')+'</div>';}
+    function bar16(n,v,total){return '<div class="flex items-center gap-2 text-xs"><span class="w-28 shrink-0">'+escapeHtml(n)+'</span><div class="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden"><div class="bg-blue-500 h-full rounded-full" style="width:'+Math.round(v/Math.max(1,total)*100)+'%"></div></div><span class="w-8 text-right">'+v+'</span></div>';}
+    function renderSmartDashboard16(){const el=document.getElementById('smartDashboard');el.classList.toggle('hidden',!currentAdminPin);if(!currentAdminPin){['smartMetrics','smartMonthly','smartTypes','smartTiming'].forEach(id=>document.getElementById(id).replaceChildren());return;}const cs=currentFilteredCourses,n=cs.length,open=cs.filter(c=>['open','เปิดการอบรม'].includes(c.status)).length,done=cs.filter(c=>['อบรมเสร็จแล้ว','closed','close','completed'].includes(c.status)).length,ready=cs.filter(c=>readiness16(c).ready===4).length;document.getElementById('smartMetrics').innerHTML=[['หลักสูตรทั้งหมด',n],['เปิดการอบรม',open],['อบรมเสร็จแล้ว',done],['ข้อมูลพื้นฐานครบ',ready]].map(([l,v])=>'<div class="bg-slate-50 border rounded-xl p-3"><p class="text-xs text-slate-500">'+l+'</p><p class="text-2xl font-bold text-blue-800">'+v+'</p></div>').join('');const counts=Array(12).fill(0);cs.forEach(c=>{const x=schedule16(c);if(x)counts[x.m-1]++;});document.getElementById('smartMonthly').innerHTML=counts.map((v,i)=>bar16(monthShort16[i],v,Math.max(...counts,1))).join('');document.getElementById('smartTypes').innerHTML=['online','onsite','hybrid'].map(t=>bar16(t.toUpperCase(),cs.filter(c=>c.type===t).length,n)).join('')+bar16('อื่น ๆ',cs.filter(c=>!['online','onsite','hybrid'].includes(c.type)).length,n);document.getElementById('smartTiming').innerHTML=['ยังไม่ถึงกำหนด','กำลังอบรม','อบรมวันนี้ (ไม่ระบุเวลา)','ผ่านกำหนดแล้ว','ไม่ทราบกำหนดการ'].map(t=>bar16(t,cs.filter(c=>timing16(c)===t).length,n)).join('');}
+    function resetTrainingMonth(){const today=bangkokToday16();trainingMonth=today.slice(0,7);trainingSelected=today;renderTrainingCalendar();}
+    function moveTrainingMonth(delta){if(!trainingMonth)resetTrainingMonth();const [y,m]=trainingMonth.split('-').map(Number);trainingMonth=new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,7);trainingSelected=trainingMonth+'-01';renderTrainingCalendar();}
+    function selectTrainingDay(iso){trainingSelected=iso;renderTrainingCalendar();}
+    function renderTrainingCalendar(){if(!trainingMonth){const today=bangkokToday16();trainingMonth=today.slice(0,7);trainingSelected=today;}const [y,m]=trainingMonth.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),last=new Date(Date.UTC(y,m,0)).getUTCDate();document.getElementById('trainingMonthLabel').textContent=THAI_MONTHS[m-1]+' '+(y+543);const days=new Map();currentFilteredCourses.forEach(c=>{const x=schedule16(c);if(x){if(!days.has(x.iso))days.set(x.iso,[]);days.get(x.iso).push(c);}});let html=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'].map(x=>'<div class="text-center text-xs font-bold">'+x+'</div>').join('')+'<div></div>'.repeat(first);for(let d=1;d<=last;d++){const iso=trainingMonth+'-'+String(d).padStart(2,'0'),n=(days.get(iso)||[]).length;html+='<button onclick="selectTrainingDay(\''+iso+'\')" class="min-h-[48px] border rounded-lg p-1 text-xs '+(iso===trainingSelected?'bg-blue-700 text-white':n?'bg-blue-50 text-blue-800':'bg-white text-slate-700')+'">'+d+(n?'<div class="font-bold">'+n+' <span class="hidden sm:inline">อบรม</span></div>':'')+'</button>';}document.getElementById('trainingCalendarDays').innerHTML=html;const selected=days.get(trainingSelected)||[];const out=document.getElementById('trainingCalendarEvents');out.innerHTML='<h3 class="font-semibold text-sm">'+escapeHtml(formatThaiDateString(trainingSelected))+' · '+selected.length+' หลักสูตร</h3>';const oldList=document.getElementById('courseList');renderCourseList(selected,0);while(oldList.firstChild)out.appendChild(oldList.firstChild);}
+    function setTrainingView(mode){trainingView=mode;currentPage=1;renderCurrentPage();}
+    function exportTrainingCsv(){if(!currentAdminPin)return;const cell=v=>'"'+String(v??'').replace(/^[\s]*[=+@-]/,m=>"'"+m).replace(/"/g,'""')+'"';const rows=[['หลักสูตร','กลุ่มเป้าหมาย','กำหนดการ','รูปแบบ','สถานที่','สถานะที่บันทึก','สถานะตามเวลา','ความพร้อมพื้นฐาน'],...currentFilteredCourses.map(c=>[c.topic,c.target,c.date,c.type,c.place,c.status,timing16(c),readiness16(c).ready+'/4'])];const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='training-report-'+bangkokToday16()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    function printTrainingReport(){if(!currentAdminPin)return;const w=window.open('','_blank');if(!w){Swal.fire('กรุณาอนุญาตหน้าต่างป๊อปอัป');return;}w.document.write('<!doctype html><html lang="th"><meta charset="utf-8"><title>รายงานการอบรม</title><style>@page{size:A4 landscape;margin:12mm}body{font:12px sans-serif;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #aaa;padding:6px;text-align:left}th{background:#eee}tr{break-inside:avoid}h1{font-size:20px}</style><h1>รายงานสรุปการจัดอบรม</h1><p>สำนักงานศึกษาธิการจังหวัดเชียงใหม่ · '+escapeHtml(bangkokToday16())+' · '+currentFilteredCourses.length+' หลักสูตร (ตามตัวกรอง)</p><table><thead><tr>'+['ลำดับ','หลักสูตร','กลุ่มเป้าหมาย','กำหนดการ','รูปแบบ','สถานะ','ความพร้อม'].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+currentFilteredCourses.map((c,i)=>'<tr>'+[i+1,c.topic,c.target,c.date,c.type,c.status,readiness16(c).ready+'/4'].map(x=>'<td>'+escapeHtml(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></html>');w.document.close();w.focus();w.print();}
+
+/* QRCode for JavaScript, Kazuhiko Arase, MIT license. Bundled locally. */
+const QRLocal17=(()=>{const modules={'./QR8bitByte':function(module,exports,require){
+var QRMode = require('./QRMode');
+
+function QR8bitByte(data) {
+	this.mode = QRMode.MODE_8BIT_BYTE;
+	this.data = data;
 }
 
-// END SCHOOL TRAINING REQUESTS + ADMIN COURSE CATALOG
+QR8bitByte.prototype = {
 
+	getLength : function() {
+		return this.data.length;
+	},
+	
+	write : function(buffer) {
+		for (var i = 0; i < this.data.length; i++) {
+			// not JIS ...
+			buffer.put(this.data.charCodeAt(i), 8);
+		}
+	}
+};
+
+module.exports = QR8bitByte;
+
+},'./QRBitBuffer':function(module,exports,require){
+function QRBitBuffer() {
+	this.buffer = [];
+	this.length = 0;
+}
+
+QRBitBuffer.prototype = {
+
+	get : function(index) {
+		var bufIndex = Math.floor(index / 8);
+		return ( (this.buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+	},
+	
+	put : function(num, length) {
+		for (var i = 0; i < length; i++) {
+			this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+		}
+	},
+	
+	getLengthInBits : function() {
+		return this.length;
+	},
+	
+	putBit : function(bit) {
+	
+		var bufIndex = Math.floor(this.length / 8);
+		if (this.buffer.length <= bufIndex) {
+			this.buffer.push(0);
+		}
+	
+		if (bit) {
+			this.buffer[bufIndex] |= (0x80 >>> (this.length % 8) );
+		}
+	
+		this.length++;
+	}
+};
+
+module.exports = QRBitBuffer;
+
+},'./QRErrorCorrectLevel':function(module,exports,require){
+module.exports = {
+	L : 1,
+	M : 0,
+	Q : 3,
+	H : 2
+};
+
+
+},'./QRMaskPattern':function(module,exports,require){
+module.exports = {
+	PATTERN000 : 0,
+	PATTERN001 : 1,
+	PATTERN010 : 2,
+	PATTERN011 : 3,
+	PATTERN100 : 4,
+	PATTERN101 : 5,
+	PATTERN110 : 6,
+	PATTERN111 : 7
+};
+
+},'./QRMath':function(module,exports,require){
+var QRMath = {
+
+	glog : function(n) {
+	
+		if (n < 1) {
+			throw new Error("glog(" + n + ")");
+		}
+		
+		return QRMath.LOG_TABLE[n];
+	},
+	
+	gexp : function(n) {
+	
+		while (n < 0) {
+			n += 255;
+		}
+	
+		while (n >= 256) {
+			n -= 255;
+		}
+	
+		return QRMath.EXP_TABLE[n];
+	},
+	
+	EXP_TABLE : new Array(256),
+	
+	LOG_TABLE : new Array(256)
+
+};
+	
+for (var i = 0; i < 8; i++) {
+	QRMath.EXP_TABLE[i] = 1 << i;
+}
+for (var i = 8; i < 256; i++) {
+	QRMath.EXP_TABLE[i] = QRMath.EXP_TABLE[i - 4]
+		^ QRMath.EXP_TABLE[i - 5]
+		^ QRMath.EXP_TABLE[i - 6]
+		^ QRMath.EXP_TABLE[i - 8];
+}
+for (var i = 0; i < 255; i++) {
+	QRMath.LOG_TABLE[QRMath.EXP_TABLE[i] ] = i;
+}
+
+module.exports = QRMath;
+
+},'./QRMode':function(module,exports,require){
+module.exports = {
+    MODE_NUMBER :       1 << 0,
+    MODE_ALPHA_NUM :    1 << 1,
+    MODE_8BIT_BYTE :    1 << 2,
+    MODE_KANJI :        1 << 3
+};
+
+},'./QRPolynomial':function(module,exports,require){
+var QRMath = require('./QRMath');
+
+function QRPolynomial(num, shift) {
+	if (num.length === undefined) {
+		throw new Error(num.length + "/" + shift);
+	}
+
+	var offset = 0;
+
+	while (offset < num.length && num[offset] === 0) {
+		offset++;
+	}
+
+	this.num = new Array(num.length - offset + shift);
+	for (var i = 0; i < num.length - offset; i++) {
+		this.num[i] = num[i + offset];
+	}
+}
+
+QRPolynomial.prototype = {
+
+	get : function(index) {
+		return this.num[index];
+	},
+	
+	getLength : function() {
+		return this.num.length;
+	},
+	
+	multiply : function(e) {
+	
+		var num = new Array(this.getLength() + e.getLength() - 1);
+	
+		for (var i = 0; i < this.getLength(); i++) {
+			for (var j = 0; j < e.getLength(); j++) {
+				num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i) ) + QRMath.glog(e.get(j) ) );
+			}
+		}
+	
+		return new QRPolynomial(num, 0);
+	},
+	
+	mod : function(e) {
+	
+		if (this.getLength() - e.getLength() < 0) {
+			return this;
+		}
+	
+		var ratio = QRMath.glog(this.get(0) ) - QRMath.glog(e.get(0) );
+	
+		var num = new Array(this.getLength() );
+		
+		for (var i = 0; i < this.getLength(); i++) {
+			num[i] = this.get(i);
+		}
+		
+		for (var x = 0; x < e.getLength(); x++) {
+			num[x] ^= QRMath.gexp(QRMath.glog(e.get(x) ) + ratio);
+		}
+	
+		// recursive call
+		return new QRPolynomial(num, 0).mod(e);
+	}
+};
+
+module.exports = QRPolynomial;
+
+},'./QRRSBlock':function(module,exports,require){
+var QRErrorCorrectLevel = require('./QRErrorCorrectLevel');
+
+function QRRSBlock(totalCount, dataCount) {
+	this.totalCount = totalCount;
+	this.dataCount  = dataCount;
+}
+
+QRRSBlock.RS_BLOCK_TABLE = [
+
+	// L
+	// M
+	// Q
+	// H
+
+	// 1
+	[1, 26, 19],
+	[1, 26, 16],
+	[1, 26, 13],
+	[1, 26, 9],
+	
+	// 2
+	[1, 44, 34],
+	[1, 44, 28],
+	[1, 44, 22],
+	[1, 44, 16],
+
+	// 3
+	[1, 70, 55],
+	[1, 70, 44],
+	[2, 35, 17],
+	[2, 35, 13],
+
+	// 4		
+	[1, 100, 80],
+	[2, 50, 32],
+	[2, 50, 24],
+	[4, 25, 9],
+	
+	// 5
+	[1, 134, 108],
+	[2, 67, 43],
+	[2, 33, 15, 2, 34, 16],
+	[2, 33, 11, 2, 34, 12],
+	
+	// 6
+	[2, 86, 68],
+	[4, 43, 27],
+	[4, 43, 19],
+	[4, 43, 15],
+	
+	// 7		
+	[2, 98, 78],
+	[4, 49, 31],
+	[2, 32, 14, 4, 33, 15],
+	[4, 39, 13, 1, 40, 14],
+	
+	// 8
+	[2, 121, 97],
+	[2, 60, 38, 2, 61, 39],
+	[4, 40, 18, 2, 41, 19],
+	[4, 40, 14, 2, 41, 15],
+	
+	// 9
+	[2, 146, 116],
+	[3, 58, 36, 2, 59, 37],
+	[4, 36, 16, 4, 37, 17],
+	[4, 36, 12, 4, 37, 13],
+	
+	// 10		
+	[2, 86, 68, 2, 87, 69],
+	[4, 69, 43, 1, 70, 44],
+	[6, 43, 19, 2, 44, 20],
+	[6, 43, 15, 2, 44, 16],
+
+	// 11
+	[4, 101, 81],
+	[1, 80, 50, 4, 81, 51],
+	[4, 50, 22, 4, 51, 23],
+	[3, 36, 12, 8, 37, 13],
+
+	// 12
+	[2, 116, 92, 2, 117, 93],
+	[6, 58, 36, 2, 59, 37],
+	[4, 46, 20, 6, 47, 21],
+	[7, 42, 14, 4, 43, 15],
+
+	// 13
+	[4, 133, 107],
+	[8, 59, 37, 1, 60, 38],
+	[8, 44, 20, 4, 45, 21],
+	[12, 33, 11, 4, 34, 12],
+
+	// 14
+	[3, 145, 115, 1, 146, 116],
+	[4, 64, 40, 5, 65, 41],
+	[11, 36, 16, 5, 37, 17],
+	[11, 36, 12, 5, 37, 13],
+
+	// 15
+	[5, 109, 87, 1, 110, 88],
+	[5, 65, 41, 5, 66, 42],
+	[5, 54, 24, 7, 55, 25],
+	[11, 36, 12],
+
+	// 16
+	[5, 122, 98, 1, 123, 99],
+	[7, 73, 45, 3, 74, 46],
+	[15, 43, 19, 2, 44, 20],
+	[3, 45, 15, 13, 46, 16],
+
+	// 17
+	[1, 135, 107, 5, 136, 108],
+	[10, 74, 46, 1, 75, 47],
+	[1, 50, 22, 15, 51, 23],
+	[2, 42, 14, 17, 43, 15],
+
+	// 18
+	[5, 150, 120, 1, 151, 121],
+	[9, 69, 43, 4, 70, 44],
+	[17, 50, 22, 1, 51, 23],
+	[2, 42, 14, 19, 43, 15],
+
+	// 19
+	[3, 141, 113, 4, 142, 114],
+	[3, 70, 44, 11, 71, 45],
+	[17, 47, 21, 4, 48, 22],
+	[9, 39, 13, 16, 40, 14],
+
+	// 20
+	[3, 135, 107, 5, 136, 108],
+	[3, 67, 41, 13, 68, 42],
+	[15, 54, 24, 5, 55, 25],
+	[15, 43, 15, 10, 44, 16],
+
+	// 21
+	[4, 144, 116, 4, 145, 117],
+	[17, 68, 42],
+	[17, 50, 22, 6, 51, 23],
+	[19, 46, 16, 6, 47, 17],
+
+	// 22
+	[2, 139, 111, 7, 140, 112],
+	[17, 74, 46],
+	[7, 54, 24, 16, 55, 25],
+	[34, 37, 13],
+
+	// 23
+	[4, 151, 121, 5, 152, 122],
+	[4, 75, 47, 14, 76, 48],
+	[11, 54, 24, 14, 55, 25],
+	[16, 45, 15, 14, 46, 16],
+
+	// 24
+	[6, 147, 117, 4, 148, 118],
+	[6, 73, 45, 14, 74, 46],
+	[11, 54, 24, 16, 55, 25],
+	[30, 46, 16, 2, 47, 17],
+
+	// 25
+	[8, 132, 106, 4, 133, 107],
+	[8, 75, 47, 13, 76, 48],
+	[7, 54, 24, 22, 55, 25],
+	[22, 45, 15, 13, 46, 16],
+
+	// 26
+	[10, 142, 114, 2, 143, 115],
+	[19, 74, 46, 4, 75, 47],
+	[28, 50, 22, 6, 51, 23],
+	[33, 46, 16, 4, 47, 17],
+
+	// 27
+	[8, 152, 122, 4, 153, 123],
+	[22, 73, 45, 3, 74, 46],
+	[8, 53, 23, 26, 54, 24],
+	[12, 45, 15, 28, 46, 16],
+
+	// 28
+	[3, 147, 117, 10, 148, 118],
+	[3, 73, 45, 23, 74, 46],
+	[4, 54, 24, 31, 55, 25],
+	[11, 45, 15, 31, 46, 16],
+
+	// 29
+	[7, 146, 116, 7, 147, 117],
+	[21, 73, 45, 7, 74, 46],
+	[1, 53, 23, 37, 54, 24],
+	[19, 45, 15, 26, 46, 16],
+
+	// 30
+	[5, 145, 115, 10, 146, 116],
+	[19, 75, 47, 10, 76, 48],
+	[15, 54, 24, 25, 55, 25],
+	[23, 45, 15, 25, 46, 16],
+
+	// 31
+	[13, 145, 115, 3, 146, 116],
+	[2, 74, 46, 29, 75, 47],
+	[42, 54, 24, 1, 55, 25],
+	[23, 45, 15, 28, 46, 16],
+
+	// 32
+	[17, 145, 115],
+	[10, 74, 46, 23, 75, 47],
+	[10, 54, 24, 35, 55, 25],
+	[19, 45, 15, 35, 46, 16],
+
+	// 33
+	[17, 145, 115, 1, 146, 116],
+	[14, 74, 46, 21, 75, 47],
+	[29, 54, 24, 19, 55, 25],
+	[11, 45, 15, 46, 46, 16],
+
+	// 34
+	[13, 145, 115, 6, 146, 116],
+	[14, 74, 46, 23, 75, 47],
+	[44, 54, 24, 7, 55, 25],
+	[59, 46, 16, 1, 47, 17],
+
+	// 35
+	[12, 151, 121, 7, 152, 122],
+	[12, 75, 47, 26, 76, 48],
+	[39, 54, 24, 14, 55, 25],
+	[22, 45, 15, 41, 46, 16],
+
+	// 36
+	[6, 151, 121, 14, 152, 122],
+	[6, 75, 47, 34, 76, 48],
+	[46, 54, 24, 10, 55, 25],
+	[2, 45, 15, 64, 46, 16],
+
+	// 37
+	[17, 152, 122, 4, 153, 123],
+	[29, 74, 46, 14, 75, 47],
+	[49, 54, 24, 10, 55, 25],
+	[24, 45, 15, 46, 46, 16],
+
+	// 38
+	[4, 152, 122, 18, 153, 123],
+	[13, 74, 46, 32, 75, 47],
+	[48, 54, 24, 14, 55, 25],
+	[42, 45, 15, 32, 46, 16],
+
+	// 39
+	[20, 147, 117, 4, 148, 118],
+	[40, 75, 47, 7, 76, 48],
+	[43, 54, 24, 22, 55, 25],
+	[10, 45, 15, 67, 46, 16],
+
+	// 40
+	[19, 148, 118, 6, 149, 119],
+	[18, 75, 47, 31, 76, 48],
+	[34, 54, 24, 34, 55, 25],
+	[20, 45, 15, 61, 46, 16]
+];
+
+QRRSBlock.getRSBlocks = function(typeNumber, errorCorrectLevel) {
+	
+	var rsBlock = QRRSBlock.getRsBlockTable(typeNumber, errorCorrectLevel);
+	
+	if (rsBlock === undefined) {
+		throw new Error("bad rs block @ typeNumber:" + typeNumber + "/errorCorrectLevel:" + errorCorrectLevel);
+	}
+
+	var length = rsBlock.length / 3;
+	
+	var list = [];
+	
+	for (var i = 0; i < length; i++) {
+
+		var count = rsBlock[i * 3 + 0];
+		var totalCount = rsBlock[i * 3 + 1];
+		var dataCount  = rsBlock[i * 3 + 2];
+
+		for (var j = 0; j < count; j++) {
+			list.push(new QRRSBlock(totalCount, dataCount) );	
+		}
+	}
+	
+	return list;
+};
+
+QRRSBlock.getRsBlockTable = function(typeNumber, errorCorrectLevel) {
+
+	switch(errorCorrectLevel) {
+	case QRErrorCorrectLevel.L :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+	case QRErrorCorrectLevel.M :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+	case QRErrorCorrectLevel.Q :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+	case QRErrorCorrectLevel.H :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+	default :
+		return undefined;
+	}
+};
+
+module.exports = QRRSBlock;
+
+},'./QRUtil':function(module,exports,require){
+var QRMode = require('./QRMode');
+var QRPolynomial = require('./QRPolynomial');
+var QRMath = require('./QRMath');
+var QRMaskPattern = require('./QRMaskPattern');
+
+var QRUtil = {
+
+    PATTERN_POSITION_TABLE : [
+        [],
+        [6, 18],
+        [6, 22],
+        [6, 26],
+        [6, 30],
+        [6, 34],
+        [6, 22, 38],
+        [6, 24, 42],
+        [6, 26, 46],
+        [6, 28, 50],
+        [6, 30, 54],        
+        [6, 32, 58],
+        [6, 34, 62],
+        [6, 26, 46, 66],
+        [6, 26, 48, 70],
+        [6, 26, 50, 74],
+        [6, 30, 54, 78],
+        [6, 30, 56, 82],
+        [6, 30, 58, 86],
+        [6, 34, 62, 90],
+        [6, 28, 50, 72, 94],
+        [6, 26, 50, 74, 98],
+        [6, 30, 54, 78, 102],
+        [6, 28, 54, 80, 106],
+        [6, 32, 58, 84, 110],
+        [6, 30, 58, 86, 114],
+        [6, 34, 62, 90, 118],
+        [6, 26, 50, 74, 98, 122],
+        [6, 30, 54, 78, 102, 126],
+        [6, 26, 52, 78, 104, 130],
+        [6, 30, 56, 82, 108, 134],
+        [6, 34, 60, 86, 112, 138],
+        [6, 30, 58, 86, 114, 142],
+        [6, 34, 62, 90, 118, 146],
+        [6, 30, 54, 78, 102, 126, 150],
+        [6, 24, 50, 76, 102, 128, 154],
+        [6, 28, 54, 80, 106, 132, 158],
+        [6, 32, 58, 84, 110, 136, 162],
+        [6, 26, 54, 82, 110, 138, 166],
+        [6, 30, 58, 86, 114, 142, 170]
+    ],
+
+    G15 : (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0),
+    G18 : (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0),
+    G15_MASK : (1 << 14) | (1 << 12) | (1 << 10)    | (1 << 4) | (1 << 1),
+
+    getBCHTypeInfo : function(data) {
+        var d = data << 10;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) >= 0) {
+            d ^= (QRUtil.G15 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) ) );    
+        }
+        return ( (data << 10) | d) ^ QRUtil.G15_MASK;
+    },
+
+    getBCHTypeNumber : function(data) {
+        var d = data << 12;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) >= 0) {
+            d ^= (QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) ) );    
+        }
+        return (data << 12) | d;
+    },
+
+    getBCHDigit : function(data) {
+
+        var digit = 0;
+
+        while (data !== 0) {
+            digit++;
+            data >>>= 1;
+        }
+
+        return digit;
+    },
+
+    getPatternPosition : function(typeNumber) {
+        return QRUtil.PATTERN_POSITION_TABLE[typeNumber - 1];
+    },
+
+    getMask : function(maskPattern, i, j) {
+        
+        switch (maskPattern) {
+            
+        case QRMaskPattern.PATTERN000 : return (i + j) % 2 === 0;
+        case QRMaskPattern.PATTERN001 : return i % 2 === 0;
+        case QRMaskPattern.PATTERN010 : return j % 3 === 0;
+        case QRMaskPattern.PATTERN011 : return (i + j) % 3 === 0;
+        case QRMaskPattern.PATTERN100 : return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 === 0;
+        case QRMaskPattern.PATTERN101 : return (i * j) % 2 + (i * j) % 3 === 0;
+        case QRMaskPattern.PATTERN110 : return ( (i * j) % 2 + (i * j) % 3) % 2 === 0;
+        case QRMaskPattern.PATTERN111 : return ( (i * j) % 3 + (i + j) % 2) % 2 === 0;
+
+        default :
+            throw new Error("bad maskPattern:" + maskPattern);
+        }
+    },
+
+    getErrorCorrectPolynomial : function(errorCorrectLength) {
+
+        var a = new QRPolynomial([1], 0);
+
+        for (var i = 0; i < errorCorrectLength; i++) {
+            a = a.multiply(new QRPolynomial([1, QRMath.gexp(i)], 0) );
+        }
+
+        return a;
+    },
+
+    getLengthInBits : function(mode, type) {
+
+        if (1 <= type && type < 10) {
+
+            // 1 - 9
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 10;
+            case QRMode.MODE_ALPHA_NUM  : return 9;
+            case QRMode.MODE_8BIT_BYTE  : return 8;
+            case QRMode.MODE_KANJI      : return 8;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 27) {
+
+            // 10 - 26
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 12;
+            case QRMode.MODE_ALPHA_NUM  : return 11;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 10;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 41) {
+
+            // 27 - 40
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 14;
+            case QRMode.MODE_ALPHA_NUM  : return 13;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 12;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else {
+            throw new Error("type:" + type);
+        }
+    },
+
+    getLostPoint : function(qrCode) {
+        
+        var moduleCount = qrCode.getModuleCount();
+        var lostPoint = 0;
+        var row = 0; 
+        var col = 0;
+
+        
+        // LEVEL1
+        
+        for (row = 0; row < moduleCount; row++) {
+
+            for (col = 0; col < moduleCount; col++) {
+
+                var sameCount = 0;
+                var dark = qrCode.isDark(row, col);
+
+                for (var r = -1; r <= 1; r++) {
+
+                    if (row + r < 0 || moduleCount <= row + r) {
+                        continue;
+                    }
+
+                    for (var c = -1; c <= 1; c++) {
+
+                        if (col + c < 0 || moduleCount <= col + c) {
+                            continue;
+                        }
+
+                        if (r === 0 && c === 0) {
+                            continue;
+                        }
+
+                        if (dark === qrCode.isDark(row + r, col + c) ) {
+                            sameCount++;
+                        }
+                    }
+                }
+
+                if (sameCount > 5) {
+                    lostPoint += (3 + sameCount - 5);
+                }
+            }
+        }
+
+        // LEVEL2
+
+        for (row = 0; row < moduleCount - 1; row++) {
+            for (col = 0; col < moduleCount - 1; col++) {
+                var count = 0;
+                if (qrCode.isDark(row,     col    ) ) count++;
+                if (qrCode.isDark(row + 1, col    ) ) count++;
+                if (qrCode.isDark(row,     col + 1) ) count++;
+                if (qrCode.isDark(row + 1, col + 1) ) count++;
+                if (count === 0 || count === 4) {
+                    lostPoint += 3;
+                }
+            }
+        }
+
+        // LEVEL3
+
+        for (row = 0; row < moduleCount; row++) {
+            for (col = 0; col < moduleCount - 6; col++) {
+                if (qrCode.isDark(row, col) && 
+                        !qrCode.isDark(row, col + 1) && 
+                         qrCode.isDark(row, col + 2) && 
+                         qrCode.isDark(row, col + 3) && 
+                         qrCode.isDark(row, col + 4) && 
+                        !qrCode.isDark(row, col + 5) && 
+                         qrCode.isDark(row, col + 6) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount - 6; row++) {
+                if (qrCode.isDark(row, col) &&
+                        !qrCode.isDark(row + 1, col) &&
+                         qrCode.isDark(row + 2, col) &&
+                         qrCode.isDark(row + 3, col) &&
+                         qrCode.isDark(row + 4, col) &&
+                        !qrCode.isDark(row + 5, col) &&
+                         qrCode.isDark(row + 6, col) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        // LEVEL4
+        
+        var darkCount = 0;
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount; row++) {
+                if (qrCode.isDark(row, col) ) {
+                    darkCount++;
+                }
+            }
+        }
+        
+        var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+        lostPoint += ratio * 10;
+
+        return lostPoint;       
+    }
+
+};
+
+module.exports = QRUtil;
+
+},'./index':function(module,exports,require){
+//---------------------------------------------------------------------
+// QRCode for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//   http://www.opensource.org/licenses/mit-license.php
+//
+// The word "QR Code" is registered trademark of 
+// DENSO WAVE INCORPORATED
+//   http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+// Modified to work in node for this project (and some refactoring)
+//---------------------------------------------------------------------
+
+var QR8bitByte = require('./QR8bitByte');
+var QRUtil = require('./QRUtil');
+var QRPolynomial = require('./QRPolynomial');
+var QRRSBlock = require('./QRRSBlock');
+var QRBitBuffer = require('./QRBitBuffer');
+
+function QRCode(typeNumber, errorCorrectLevel) {
+	this.typeNumber = typeNumber;
+	this.errorCorrectLevel = errorCorrectLevel;
+	this.modules = null;
+	this.moduleCount = 0;
+	this.dataCache = null;
+	this.dataList = [];
+}
+
+QRCode.prototype = {
+	
+	addData : function(data) {
+		var newData = new QR8bitByte(data);
+		this.dataList.push(newData);
+		this.dataCache = null;
+	},
+	
+	isDark : function(row, col) {
+		if (row < 0 || this.moduleCount <= row || col < 0 || this.moduleCount <= col) {
+			throw new Error(row + "," + col);
+		}
+		return this.modules[row][col];
+	},
+
+	getModuleCount : function() {
+		return this.moduleCount;
+	},
+	
+	make : function() {
+		// Calculate automatically typeNumber if provided is < 1
+		if (this.typeNumber < 1 ){
+			var typeNumber = 1;
+			for (typeNumber = 1; typeNumber < 40; typeNumber++) {
+				var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, this.errorCorrectLevel);
+
+				var buffer = new QRBitBuffer();
+				var totalDataCount = 0;
+				for (var i = 0; i < rsBlocks.length; i++) {
+					totalDataCount += rsBlocks[i].dataCount;
+				}
+
+				for (var x = 0; x < this.dataList.length; x++) {
+					var data = this.dataList[x];
+					buffer.put(data.mode, 4);
+					buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+					data.write(buffer);
+				}
+				if (buffer.getLengthInBits() <= totalDataCount * 8)
+					break;
+			}
+			this.typeNumber = typeNumber;
+		}
+		this.makeImpl(false, this.getBestMaskPattern() );
+	},
+	
+	makeImpl : function(test, maskPattern) {
+		
+		this.moduleCount = this.typeNumber * 4 + 17;
+		this.modules = new Array(this.moduleCount);
+		
+		for (var row = 0; row < this.moduleCount; row++) {
+			
+			this.modules[row] = new Array(this.moduleCount);
+			
+			for (var col = 0; col < this.moduleCount; col++) {
+				this.modules[row][col] = null;//(col + row) % 3;
+			}
+		}
+	
+		this.setupPositionProbePattern(0, 0);
+		this.setupPositionProbePattern(this.moduleCount - 7, 0);
+		this.setupPositionProbePattern(0, this.moduleCount - 7);
+		this.setupPositionAdjustPattern();
+		this.setupTimingPattern();
+		this.setupTypeInfo(test, maskPattern);
+		
+		if (this.typeNumber >= 7) {
+			this.setupTypeNumber(test);
+		}
+	
+		if (this.dataCache === null) {
+			this.dataCache = QRCode.createData(this.typeNumber, this.errorCorrectLevel, this.dataList);
+		}
+	
+		this.mapData(this.dataCache, maskPattern);
+	},
+
+	setupPositionProbePattern : function(row, col)  {
+		
+		for (var r = -1; r <= 7; r++) {
+			
+			if (row + r <= -1 || this.moduleCount <= row + r) continue;
+			
+			for (var c = -1; c <= 7; c++) {
+				
+				if (col + c <= -1 || this.moduleCount <= col + c) continue;
+				
+				if ( (0 <= r && r <= 6 && (c === 0 || c === 6) ) || 
+                     (0 <= c && c <= 6 && (r === 0 || r === 6) ) || 
+                     (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+					this.modules[row + r][col + c] = true;
+				} else {
+					this.modules[row + r][col + c] = false;
+				}
+			}		
+		}		
+	},
+	
+	getBestMaskPattern : function() {
+	
+		var minLostPoint = 0;
+		var pattern = 0;
+	
+		for (var i = 0; i < 8; i++) {
+			
+			this.makeImpl(true, i);
+	
+			var lostPoint = QRUtil.getLostPoint(this);
+	
+			if (i === 0 || minLostPoint >  lostPoint) {
+				minLostPoint = lostPoint;
+				pattern = i;
+			}
+		}
+	
+		return pattern;
+	},
+	
+	createMovieClip : function(target_mc, instance_name, depth) {
+	
+		var qr_mc = target_mc.createEmptyMovieClip(instance_name, depth);
+		var cs = 1;
+	
+		this.make();
+
+		for (var row = 0; row < this.modules.length; row++) {
+			
+			var y = row * cs;
+			
+			for (var col = 0; col < this.modules[row].length; col++) {
+	
+				var x = col * cs;
+				var dark = this.modules[row][col];
+			
+				if (dark) {
+					qr_mc.beginFill(0, 100);
+					qr_mc.moveTo(x, y);
+					qr_mc.lineTo(x + cs, y);
+					qr_mc.lineTo(x + cs, y + cs);
+					qr_mc.lineTo(x, y + cs);
+					qr_mc.endFill();
+				}
+			}
+		}
+		
+		return qr_mc;
+	},
+
+	setupTimingPattern : function() {
+		
+		for (var r = 8; r < this.moduleCount - 8; r++) {
+			if (this.modules[r][6] !== null) {
+				continue;
+			}
+			this.modules[r][6] = (r % 2 === 0);
+		}
+	
+		for (var c = 8; c < this.moduleCount - 8; c++) {
+			if (this.modules[6][c] !== null) {
+				continue;
+			}
+			this.modules[6][c] = (c % 2 === 0);
+		}
+	},
+	
+	setupPositionAdjustPattern : function() {
+	
+		var pos = QRUtil.getPatternPosition(this.typeNumber);
+		
+		for (var i = 0; i < pos.length; i++) {
+		
+			for (var j = 0; j < pos.length; j++) {
+			
+				var row = pos[i];
+				var col = pos[j];
+				
+				if (this.modules[row][col] !== null) {
+					continue;
+				}
+				
+				for (var r = -2; r <= 2; r++) {
+				
+					for (var c = -2; c <= 2; c++) {
+					
+						if (Math.abs(r) === 2 || 
+                            Math.abs(c) === 2 ||
+                            (r === 0 && c === 0) ) {
+							this.modules[row + r][col + c] = true;
+						} else {
+							this.modules[row + r][col + c] = false;
+						}
+					}
+				}
+			}
+		}
+	},
+	
+	setupTypeNumber : function(test) {
+	
+		var bits = QRUtil.getBCHTypeNumber(this.typeNumber);
+        var mod;
+	
+		for (var i = 0; i < 18; i++) {
+			mod = (!test && ( (bits >> i) & 1) === 1);
+			this.modules[Math.floor(i / 3)][i % 3 + this.moduleCount - 8 - 3] = mod;
+		}
+	
+		for (var x = 0; x < 18; x++) {
+			mod = (!test && ( (bits >> x) & 1) === 1);
+			this.modules[x % 3 + this.moduleCount - 8 - 3][Math.floor(x / 3)] = mod;
+		}
+	},
+	
+	setupTypeInfo : function(test, maskPattern) {
+	
+		var data = (this.errorCorrectLevel << 3) | maskPattern;
+		var bits = QRUtil.getBCHTypeInfo(data);
+        var mod;
+	
+		// vertical		
+		for (var v = 0; v < 15; v++) {
+	
+			mod = (!test && ( (bits >> v) & 1) === 1);
+	
+			if (v < 6) {
+				this.modules[v][8] = mod;
+			} else if (v < 8) {
+				this.modules[v + 1][8] = mod;
+			} else {
+				this.modules[this.moduleCount - 15 + v][8] = mod;
+			}
+		}
+	
+		// horizontal
+		for (var h = 0; h < 15; h++) {
+	
+			mod = (!test && ( (bits >> h) & 1) === 1);
+			
+			if (h < 8) {
+				this.modules[8][this.moduleCount - h - 1] = mod;
+			} else if (h < 9) {
+				this.modules[8][15 - h - 1 + 1] = mod;
+			} else {
+				this.modules[8][15 - h - 1] = mod;
+			}
+		}
+	
+		// fixed module
+		this.modules[this.moduleCount - 8][8] = (!test);
+	
+	},
+	
+	mapData : function(data, maskPattern) {
+		
+		var inc = -1;
+		var row = this.moduleCount - 1;
+		var bitIndex = 7;
+		var byteIndex = 0;
+		
+		for (var col = this.moduleCount - 1; col > 0; col -= 2) {
+	
+			if (col === 6) col--;
+	
+			while (true) {
+	
+				for (var c = 0; c < 2; c++) {
+					
+					if (this.modules[row][col - c] === null) {
+						
+						var dark = false;
+	
+						if (byteIndex < data.length) {
+							dark = ( ( (data[byteIndex] >>> bitIndex) & 1) === 1);
+						}
+	
+						var mask = QRUtil.getMask(maskPattern, row, col - c);
+	
+						if (mask) {
+							dark = !dark;
+						}
+						
+						this.modules[row][col - c] = dark;
+						bitIndex--;
+	
+						if (bitIndex === -1) {
+							byteIndex++;
+							bitIndex = 7;
+						}
+					}
+				}
+								
+				row += inc;
+	
+				if (row < 0 || this.moduleCount <= row) {
+					row -= inc;
+					inc = -inc;
+					break;
+				}
+			}
+		}
+		
+	}
+
+};
+
+QRCode.PAD0 = 0xEC;
+QRCode.PAD1 = 0x11;
+
+QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
+	
+	var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectLevel);
+	
+	var buffer = new QRBitBuffer();
+	
+	for (var i = 0; i < dataList.length; i++) {
+		var data = dataList[i];
+		buffer.put(data.mode, 4);
+		buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+		data.write(buffer);
+	}
+
+	// calc num max data.
+	var totalDataCount = 0;
+	for (var x = 0; x < rsBlocks.length; x++) {
+		totalDataCount += rsBlocks[x].dataCount;
+	}
+
+	if (buffer.getLengthInBits() > totalDataCount * 8) {
+		throw new Error("code length overflow. (" + 
+            buffer.getLengthInBits() + 
+            ">" +  
+            totalDataCount * 8 + 
+            ")");
+	}
+
+	// end code
+	if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+		buffer.put(0, 4);
+	}
+
+	// padding
+	while (buffer.getLengthInBits() % 8 !== 0) {
+		buffer.putBit(false);
+	}
+
+	// padding
+	while (true) {
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD0, 8);
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD1, 8);
+	}
+
+	return QRCode.createBytes(buffer, rsBlocks);
+};
+
+QRCode.createBytes = function(buffer, rsBlocks) {
+
+	var offset = 0;
+	
+	var maxDcCount = 0;
+	var maxEcCount = 0;
+	
+	var dcdata = new Array(rsBlocks.length);
+	var ecdata = new Array(rsBlocks.length);
+	
+	for (var r = 0; r < rsBlocks.length; r++) {
+
+		var dcCount = rsBlocks[r].dataCount;
+		var ecCount = rsBlocks[r].totalCount - dcCount;
+
+		maxDcCount = Math.max(maxDcCount, dcCount);
+		maxEcCount = Math.max(maxEcCount, ecCount);
+		
+		dcdata[r] = new Array(dcCount);
+		
+		for (var i = 0; i < dcdata[r].length; i++) {
+			dcdata[r][i] = 0xff & buffer.buffer[i + offset];
+		}
+		offset += dcCount;
+		
+		var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+		var rawPoly = new QRPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+		var modPoly = rawPoly.mod(rsPoly);
+		ecdata[r] = new Array(rsPoly.getLength() - 1);
+		for (var x = 0; x < ecdata[r].length; x++) {
+            var modIndex = x + modPoly.getLength() - ecdata[r].length;
+			ecdata[r][x] = (modIndex >= 0)? modPoly.get(modIndex) : 0;
+		}
+
+	}
+	
+	var totalCodeCount = 0;
+	for (var y = 0; y < rsBlocks.length; y++) {
+		totalCodeCount += rsBlocks[y].totalCount;
+	}
+
+	var data = new Array(totalCodeCount);
+	var index = 0;
+
+	for (var z = 0; z < maxDcCount; z++) {
+		for (var s = 0; s < rsBlocks.length; s++) {
+			if (z < dcdata[s].length) {
+				data[index++] = dcdata[s][z];
+			}
+		}
+	}
+
+	for (var xx = 0; xx < maxEcCount; xx++) {
+		for (var t = 0; t < rsBlocks.length; t++) {
+			if (xx < ecdata[t].length) {
+				data[index++] = ecdata[t][xx];
+			}
+		}
+	}
+
+	return data;
+
+};
+
+module.exports = QRCode;
+
+}},cache={};function require(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](m,m.exports,require);return m.exports;}return {QR:require("./index"),level:require("./QRErrorCorrectLevel")};})();
+    // V1.7 — public course portal and local media generator; no database writes.
+    const themes17={academic:['#102d63','#2563eb','#fbbf24'],technology:['#172554','#4338ca','#67e8f9'],minimal:['#334155','#64748b','#fde68a'],green:['#064e3b','#059669','#d9f99d'],creative:['#581c87','#a21caf','#fbcfe8']};
+    let course17=null, mediaRun17=0, custom17=null;
+    function courseUrl17(c){if(!c||!c.courseId)return '';const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('course',c.courseId);return u.href;}
+    function courseButton17(c){const u=courseUrl17(c);return u?'<a class="inline-flex items-center gap-2 rounded-xl bg-blue-700 text-white px-3 py-2 text-xs font-semibold" href="'+escapeHtml(u)+'" onclick="event.preventDefault();openCourse17(\''+encodeURIComponent(c.courseId).replace(/'/g,'%27')+'\')"><i class="fa-solid fa-circle-info"></i> รายละเอียด / ภาพปก / QR Code</a>':'<span class="text-xs text-slate-500">ยังไม่มี Course ID (ให้ Admin เข้าสู่ระบบเพื่อเตรียมข้อมูล)</span>';}
+    function openCourse17(id){const c=allCoursesData.find(x=>x.courseId===decodeURIComponent(id));if(!c)return;history.pushState(null,'',courseUrl17(c));route17();window.scrollTo({top:0,behavior:'smooth'});}
+    function home17(){const u=new URL(location.href);u.searchParams.delete('course');history.pushState(null,'',u.href);route17();}
+    function message17(c){return [(['open','เปิดการอบรม'].includes(c.status)&&c.linkRegistration?'📢 ขอเชิญเข้าร่วมการอบรม':'📢 ข้อมูลหลักสูตรการอบรม'),c.topic,'กลุ่มเป้าหมาย: '+c.target,'กำหนดการ: '+c.date,'รูปแบบ: '+String(c.type).toUpperCase(),'สถานที่: '+c.place,'สถานะ: '+c.status,'รายละเอียด: '+courseUrl17(c),'จัดโดยสำนักงานศึกษาธิการจังหวัดเชียงใหม่'].join('\n');}
+    function hours17(c){const x=schedule16(c);if(!x?.start)return '';const mins=t=>{const [h,m]=t.split(':').map(Number);return h*60+m;};return ((mins(x.end)-mins(x.start))/60).toLocaleString('th-TH',{maximumFractionDigits:2})+' ชั่วโมง (ตามช่วงเวลา ไม่หักเวลาพัก)';}
+    function route17(){const id=new URL(location.href).searchParams.get('course'),panel=document.getElementById('detail17'),main=document.getElementById('contentArea');if(!id){course17=null;mediaRun17++;panel.classList.add('hidden');main.classList.remove('hidden');document.title='ระบบบริหารการจัดอบรม - นักเล่าเรื่อง ศธจ.เชียงใหม่';return;}main.classList.add('hidden');panel.classList.remove('hidden');const c=allCoursesData.find(x=>x.courseId===id);if(!c){course17=null;mediaRun17++;panel.innerHTML='<button class="border rounded-lg p-2" onclick="home17()">← กลับหน้าหลัก</button><p class="p-5">ไม่พบหลักสูตร หรือหลักสูตรถูกนำออกจากระบบ</p>';return;}if(course17?.courseId!==c.courseId)custom17=null;course17=c;document.title=c.topic+' | ระบบบริหารการจัดอบรม';const u=courseUrl17(c);const links=[['สมัครอบรม',c.linkRegistration],['รายชื่อผู้สมัคร',c.linkName],...(c.linkMaterials||[]).map((v,i)=>['เอกสารประกอบ '+(i+1),v]),['ตรวจความถูกต้อง',c.linkRecheck],['รับเกียรติบัตร',c.linkCertificated],['Padlet',c.linkPadlet],['สรุปผลการอบรม',c.linkSummary],['Google Calendar',calendarLink16(c)]];const btn='class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold hover:bg-slate-100"';panel.innerHTML=`<div class="flex flex-wrap items-start justify-between gap-3"><button type="button" class="detail-back-btn171" onclick="home17()"><span class="backicon171"><i class="fa-solid fa-arrow-left"></i></span><span class="backtext171"><small>กลับไปยังหน้าหลัก</small><strong>กลับทะเบียนหลักสูตร</strong></span></button><span class="text-xs text-slate-500 pt-2">SMART TRAINING PORTAL · V1.7.2</span></div><article class="card-academic rounded-3xl border overflow-hidden shadow-sm"><header class="bg-gradient-to-br from-blue-950 to-blue-600 text-white p-6 sm:p-9"><p class="text-xs text-blue-100 mb-3">สำนักงานศึกษาธิการจังหวัดเชียงใหม่</p><p class="text-xs font-bold text-amber-200 mb-3">${escapeHtml(String(c.type).toUpperCase())} · ${escapeHtml(c.status)}</p><h1 class="text-2xl sm:text-4xl font-bold leading-relaxed">${escapeHtml(c.topic)}</h1><p class="mt-4 text-sm">${escapeHtml(c.date)}</p></header><div class="p-5 sm:p-7 space-y-4"><h2 class="font-bold text-lg">รายละเอียดหลักสูตร</h2><dl class="grid sm:grid-cols-2 gap-3 text-sm">${[['กลุ่มเป้าหมาย',c.target],['กำหนดการ',c.date],['รูปแบบ',String(c.type).toUpperCase()],['สถานที่',c.place],['ระยะเวลา',hours17(c)||'ไม่ระบุ'],['สถานะตามเวลา',timing16(c)]].map(([k,v])=>'<div class="bg-slate-50 rounded-xl p-3"><dt class="text-xs text-slate-500">'+k+'</dt><dd class="font-medium text-slate-800 break-words">'+escapeHtml(v)+'</dd></div>').join('')}</dl><h2 class="font-bold">บริการและแหล่งเรียนรู้</h2><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${links.map(([k,v])=>safeUrl(v)?'<a target="_blank" rel="noopener noreferrer" class="rounded-xl bg-blue-50 border border-blue-200 text-blue-800 p-3 text-xs font-semibold" href="'+safeUrl(v)+'">'+k+' ↗</a>':'').join('')||'<p class="text-sm text-slate-500">ยังไม่มีลิงก์บริการ</p>'}</div></div></article><section class="card-academic rounded-3xl border p-5 space-y-4"><h2 class="font-bold text-lg">แชร์และสร้างสื่อประชาสัมพันธ์</h2><input readonly class="w-full border rounded-xl p-2 text-xs" value="${escapeHtml(u)}" aria-label="ลิงก์หลักสูตร"><div class="flex flex-wrap gap-2"><button ${btn} onclick="copy17(courseUrl17(course17))">คัดลอกลิงก์</button><button ${btn} onclick="share17()">แชร์หลักสูตร</button><a ${btn} target="_blank" rel="noopener noreferrer" href="https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(u)}">LINE ↗</a><a ${btn} target="_blank" rel="noopener noreferrer" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}">Facebook ↗</a><button ${btn} onclick="copy17(message17(course17))">คัดลอกข้อความ</button></div><div class="grid md:grid-cols-[220px_1fr] gap-5"><div class="space-y-2"><h3 class="font-bold text-sm">QR Code ประจำหลักสูตร</h3><div id="qr17" class="bg-white p-3 inline-block border rounded-xl"></div><button ${btn} onclick="download17('qr')">ดาวน์โหลด QR PNG</button><p class="text-xs text-slate-500">QR เปิดหน้ารายละเอียดหลักสูตรโดยตรง</p></div><div class="space-y-3 min-w-0"><h3 class="font-bold text-sm">ภาพปกอัตโนมัติ · PNG</h3><div class="flex flex-wrap gap-2 items-center"><select id="theme17" class="border rounded-lg p-2 text-xs" onchange="renderMedia17()"><option value="academic">Academic Blue</option><option value="technology">Modern Technology</option><option value="minimal">Minimal Official</option><option value="green">Green Education</option><option value="creative">Creative Learning</option></select><button ${btn} onclick="download17('poster')">ดาวน์โหลดโปสเตอร์</button></div>${currentAdminPin?'<label class="block text-xs">ภาพพื้นหลังจากเครื่อง (เฉพาะการสร้างโปสเตอร์ครั้งนี้)<input type="file" accept="image/png,image/jpeg,image/webp" class="block mt-2 max-w-full" onchange="customCover17(this)"></label><button '+btn+' onclick="custom17=null;renderMedia17()">คืนภาพอัตโนมัติ</button>':''}<canvas id="poster17" width="1600" height="900" class="w-full rounded-xl border" aria-label="ตัวอย่างโปสเตอร์"></canvas><p id="mediaStatus17" class="text-xs text-slate-500" role="status"></p></div></div><textarea readonly class="w-full rounded-xl border p-3 text-sm" rows="8" aria-label="ข้อความประชาสัมพันธ์">${escapeHtml(message17(c))}</textarea></section>`;renderMedia17();}
+    async function copy17(s){try{await navigator.clipboard.writeText(s);Swal.fire({icon:'success',text:'คัดลอกแล้ว',timer:1200,showConfirmButton:false});}catch(e){Swal.fire({title:'คัดลอกข้อความ',input:'textarea',inputValue:s});}}
+    async function share17(){const url=courseUrl17(course17);if(navigator.share){try{await navigator.share({title:course17.topic,text:course17.topic,url});return;}catch(e){if(e.name==='AbortError')return;}}copy17(url);}
+    function wrap17(ctx,s,max){
+      const raw=String(s??''); const lines=[];
+      const words=typeof Intl.Segmenter==='function'?new Intl.Segmenter('th',{granularity:'word'}):null;
+      const graphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter('th',{granularity:'grapheme'}):null;
+      for(const para of raw.split('\n')){let line='';
+        const tokens=words?Array.from(words.segment(para),x=>x.segment):para.match(/\s+|[^\s]+/g)||[];
+        for(const token of tokens){
+          if(ctx.measureText(line+token).width<=max){line+=token;continue;}
+          if(line.trim()){lines.push(line.trimEnd());line='';}
+          if(!token.trim())continue;
+          if(ctx.measureText(token).width<=max){line=token;continue;}
+          for(const ch of graphemes?Array.from(graphemes.segment(token),x=>x.segment):Array.from(token)){
+            if(line&&ctx.measureText(line+ch).width>max){lines.push(line);line='';}line+=ch;
+          }
+        }
+        if(line.trim()||!para)lines.push(line.trimEnd());
+      }return lines.length?lines:[''];
+    }
+    function text17(ctx,s,x,y,max,size,min,maxLines,color,weight='500'){let lines;for(;size>=min;size-=2){ctx.font=weight+' '+size+'px Prompt, Sarabun, sans-serif';lines=wrap17(ctx,s,max);if(lines.length<=maxLines)break;}if(lines.length>maxLines){lines=lines.slice(0,maxLines);let l=lines[maxLines-1];while(l&&ctx.measureText(l+'…').width>max)l=l.slice(0,-1);lines[maxLines-1]=l+'…';}ctx.fillStyle=color;lines.forEach((l,i)=>ctx.fillText(l,x,y+i*size*1.35));return y+lines.length*size*1.35;}
+    function makeQr17(url){const q=new QRLocal17.QR(-1,QRLocal17.level.M);q.addData(url);q.make();const n=q.getModuleCount(),scale=Math.max(1,Math.floor(384/(n+8))),canvas=document.createElement('canvas');canvas.width=canvas.height=(n+8)*scale;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))ctx.fillRect((x+4)*scale,(y+4)*scale,scale,scale);return canvas;}
+    async function renderMedia17(){const c=course17,run=++mediaRun17;if(!c)return;const canvas=document.getElementById('poster17'),qbox=document.getElementById('qr17'),status=document.getElementById('mediaStatus17');if(!canvas)return;canvas.dataset.ready='no';let qr=null;status.textContent='กำลังสร้างภาพ…';try{qr=makeQr17(courseUrl17(c));qr.className='w-44 h-44';qbox.replaceChildren(qr);}catch(e){qbox.textContent=e.message;}try{await document.fonts.load('600 48px Prompt');await document.fonts.load('500 32px Prompt');}catch(e){}if(run!==mediaRun17)return;drawPoster171(canvas,c,qr,document.getElementById('theme17').value,custom17);status.textContent=qr?'พร้อมดาวน์โหลด · 1600 × 900 px':'สร้างภาพแล้ว แต่ QR ไม่พร้อม กรุณารีเฟรชก่อนดาวน์โหลด';canvas.dataset.ready=qr?'yes':'no';}
+    function drawPoster171(canvas,c,qr,theme='academic',customImage=null){const ctx=canvas.getContext('2d'),[a,b,accent]=themes17[theme]||themes17.academic;ctx.save();ctx.scale(canvas.width/1600,canvas.height/900);const grad=ctx.createLinearGradient(0,0,1600,900);grad.addColorStop(0,a);grad.addColorStop(1,b);ctx.fillStyle=grad;ctx.fillRect(0,0,1600,900);if(customImage){const scale=Math.max(1600/customImage.width,900/customImage.height);ctx.drawImage(customImage,(1600-customImage.width*scale)/2,(900-customImage.height*scale)/2,customImage.width*scale,customImage.height*scale);ctx.fillStyle='rgba(8,20,45,.84)';ctx.fillRect(0,0,1600,900);}ctx.fillStyle='rgba(255,255,255,.07)';ctx.beginPath();ctx.arc(1430,150,370,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(1500,700,250,0,Math.PI*2);ctx.fill();ctx.fillStyle=accent;ctx.fillRect(78,72,12,70);text17(ctx,'สำนักงานศึกษาธิการจังหวัดเชียงใหม่',112,105,1350,34,26,1,'#fff','600');text17(ctx,'TRAINING PROGRAM  •  '+String(c.type).toUpperCase(),112,155,1350,27,22,1,accent,'600');ctx.fillStyle=accent;ctx.fillRect(80,195,1420,3);text17(ctx,c.topic,80,275,1420,58,32,4,'#fff','600');ctx.fillStyle='rgba(0,0,0,.22)';ctx.fillRect(65,600,1470,245);text17(ctx,'กำหนดการ: '+c.date,90,650,1080,30,22,2,'#fff');text17(ctx,'กลุ่มเป้าหมาย: '+c.target,90,725,1080,28,20,2,'#fff');text17(ctx,'สถานที่: '+c.place,90,800,1080,28,20,1,'#fff');if(qr){ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,1248,610,220,220);text17(ctx,'สแกนดูรายละเอียด',1248,855,250,20,16,1,'#fff');}ctx.restore();}
+    let posterFontReady171=null;
+    function addPublicPoster171(card,c){
+      const wrap=document.createElement('div');wrap.className='public-poster-layout171';
+      const media=document.createElement('div');media.className='public-poster-media171';
+      const content=document.createElement('div');content.className='public-poster-content171 space-y-3.5';
+      while(card.firstChild)content.appendChild(card.firstChild);
+      const canvas=document.createElement('canvas');canvas.width=800;canvas.height=450;
+      canvas.setAttribute('role','img');canvas.setAttribute('aria-label','โปสเตอร์หลักสูตร '+c.topic);
+      const url=courseUrl17(c);
+      if(url){const a=document.createElement('a');a.href=url;a.setAttribute('aria-label','ดูโปสเตอร์ขนาดเต็มและรายละเอียด '+c.topic);a.addEventListener('click',e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openCourse17(encodeURIComponent(c.courseId));});a.appendChild(canvas);media.appendChild(a);}else media.appendChild(canvas);
+      const hint=document.createElement('p');hint.className='text-xs text-slate-500 text-center mt-2';hint.textContent=url?'คลิกโปสเตอร์เพื่อดูภาพเต็มและ QR Code':'ภาพปกหลักสูตร';media.appendChild(hint);
+      wrap.append(media,content);card.appendChild(wrap);
+      const draw=()=>{if(!canvas.isConnected)return;let qr=null;try{if(url)qr=makeQr17(url);}catch(e){}try{drawPoster171(canvas,c,qr,'academic',null);}catch(e){media.hidden=true;}};
+      if(!posterFontReady171)posterFontReady171=document.fonts?Promise.all([document.fonts.load('600 48px Prompt'),document.fonts.load('500 32px Prompt')]).catch(()=>{}):Promise.resolve();
+      posterFontReady171.then(draw);
+    }
+    function customCover17(input){const f=input.files?.[0];if(!f)return;if(!currentAdminPin||!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>10*1024*1024){Swal.fire('เลือกภาพ PNG/JPEG/WebP ขนาดไม่เกิน 10 MB');return;}const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{URL.revokeObjectURL(url);custom17=im;renderMedia17();};im.onerror=()=>{URL.revokeObjectURL(url);Swal.fire('ไม่สามารถอ่านภาพได้');};im.src=url;}
+    function download17(kind){const canvas=kind==='qr'?document.querySelector('#qr17 canvas'):document.getElementById('poster17');if(!canvas||(kind==='poster'&&canvas.dataset.ready!=='yes')){Swal.fire('ภาพยังไม่พร้อม กรุณาลองใหม่');return;}const courseId=course17.courseId;canvas.toBlob(blob=>{if(!blob)return;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=(kind==='qr'?'QR-':'Poster-')+courseId+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);},'image/png');}
+    window.addEventListener('popstate',()=>{if(!document.getElementById('loading').classList.contains('hidden'))return;route17();});
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initTime24Dropdowns();
+      fetchData();
+      setInterval(()=>{if(!document.hidden&&document.getElementById("contentArea")&&!document.getElementById("contentArea").classList.contains("hidden"))renderCurrentPage();},60000);
+    });
+  </script>
+</body>
+</html>
