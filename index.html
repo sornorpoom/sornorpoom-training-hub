@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ระบบบริหารการจัดอบรม - นักเล่าเรื่อง ศธจ.เชียงใหม่</title>
+  <title>Training Workflow Portal Hub | ระบบบริหารการจัดอบรม</title>
   
   <!-- Fonts: Prompt & Sarabun for Academic Minimal Thai Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -209,6 +209,77 @@
     .detail-back-btn171 .backtext171 { display:flex; flex-direction:column; align-items:flex-start; line-height:1.1; }
     .detail-back-btn171 .backtext171 small { font-size:.68rem; color:rgba(219,234,254,.95); font-weight:500; }
     .detail-back-btn171 .backtext171 strong { font-size:1rem; color:#fff; }
+
+
+    /* ==================== TRAINING WORKFLOW PORTAL UX REDESIGN ==================== */
+    .portal-role-card {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      border: 1px solid rgba(148,163,184,.24);
+      border-radius: 1.6rem;
+      background: #fff;
+      box-shadow: 0 12px 34px -24px rgba(15,23,42,.34);
+      transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+    }
+    .portal-role-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 22px 42px -26px rgba(15,23,42,.34);
+    }
+    .portal-role-card:focus-within {
+      outline: 3px solid rgba(59,130,246,.20);
+      outline-offset: 3px;
+    }
+    .portal-role-card.school-role { border-top: 5px solid #2563eb; }
+    .portal-role-card.admin-role { border-top: 5px solid #0f766e; }
+    .portal-role-icon {
+      width: 4rem; height: 4rem; border-radius: 1.25rem;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .portal-menu-card {
+      min-height: 154px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      width: 100%;
+      border: 1px solid #e2e8f0;
+      border-radius: 1.15rem;
+      background: #fff;
+      padding: 1.1rem;
+      box-shadow: 0 5px 18px -15px rgba(15,23,42,.38);
+      transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+    .portal-menu-card:hover {
+      transform: translateY(-3px);
+      border-color: #93c5fd;
+      box-shadow: 0 16px 26px -20px rgba(30,64,175,.38);
+    }
+    .portal-menu-card:active { transform: translateY(-1px) scale(.99); }
+    .portal-menu-card:focus-visible {
+      outline: 3px solid rgba(37,99,235,.22);
+      outline-offset: 3px;
+    }
+    .portal-menu-icon {
+      width: 2.8rem; height: 2.8rem; border-radius: .95rem;
+      display: inline-flex; align-items: center; justify-content: center;
+      margin-bottom: .85rem;
+      font-size: 1.2rem;
+    }
+    .portal-shell-bg {
+      background:
+        radial-gradient(circle at 12% 8%, rgba(59,130,246,.10), transparent 28rem),
+        radial-gradient(circle at 88% 16%, rgba(16,185,129,.09), transparent 26rem),
+        #f8fafc;
+    }
+    .portal-kpi { border:1px solid #e2e8f0; background:#fff; border-radius:1rem; padding:1rem; }
+    body.portal-mode-landing #headerRefreshBtn, body.portal-mode-landing #headerFontControls, body.portal-mode-landing #headerThemeControls { display:none !important; }
+    @media (max-width: 640px) {
+      .portal-role-card { border-radius: 1.25rem; }
+      .portal-menu-card { min-height: 136px; padding: .95rem; }
+    }
+
   </style>
 </head>
 <body class="theme-academic min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
@@ -279,7 +350,66 @@
       </div>
     </div>
   </header>
-<section class="bg-emerald-50 border-b border-emerald-100">
+
+  <!-- ==================== MAIN ROLE SELECTION PORTAL ==================== -->
+  <section id="portalLanding" class="portal-shell-bg px-4 sm:px-6 lg:px-8 py-9 sm:py-14">
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center max-w-3xl mx-auto mb-8 sm:mb-11">
+        <span class="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/90 px-4 py-2 text-[11px] sm:text-xs font-bold tracking-[.12em] text-blue-800 shadow-sm">
+          <i class="fa-solid fa-graduation-cap"></i> TRAINING WORKFLOW PORTAL HUB
+        </span>
+        <h2 class="mt-5 text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">ระบบบริหารและประสานงานการจัดอบรม</h2>
+        <p class="mt-3 text-sm sm:text-base leading-relaxed text-slate-600">เลือกพื้นที่การใช้งานตามบทบาทของคุณ เพื่อแจ้งความต้องการพัฒนาบุคลากร หรือบริหารจัดการการอบรม</p>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-5 sm:gap-7">
+        <article class="portal-role-card school-role p-5 sm:p-8 flex flex-col">
+          <div class="flex items-start justify-between gap-3">
+            <div class="portal-role-icon bg-blue-50 text-blue-700"><i class="fa-solid fa-school text-3xl"></i></div>
+            <span class="rounded-full bg-blue-50 text-blue-800 border border-blue-100 px-3 py-1 text-[10px] font-bold tracking-wider">SCHOOL PORTAL</span>
+          </div>
+          <h3 class="mt-5 text-xl sm:text-2xl font-bold text-slate-900">โรงเรียนและสถานศึกษา</h3>
+          <p class="mt-2 text-sm leading-relaxed text-slate-600">แจ้งความต้องการพัฒนาบุคลากร ตรวจสอบภาพรวมคำขอ และดูสถานะการดำเนินงานจัดอบรมของทุกสถานศึกษา</p>
+          <ul class="mt-5 space-y-2 text-xs sm:text-sm text-slate-600">
+            <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-blue-600"></i> แจ้งความประสงค์ขอจัดอบรม</li>
+            <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-blue-600"></i> ดู Dashboard คำขอจากทุกโรงเรียน</li>
+            <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-blue-600"></i> ตรวจสอบวัน รูปแบบ และสถานะการจัด</li>
+          </ul>
+          <div class="mt-auto pt-7">
+            <button type="button" onclick="enterSchoolPortal()" class="w-full rounded-xl bg-blue-700 hover:bg-blue-800 text-white px-5 py-3.5 text-sm font-bold shadow-lg shadow-blue-900/10 transition flex items-center justify-center gap-2">
+              เข้าสู่ส่วนของโรงเรียน <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </article>
+
+        <article class="portal-role-card admin-role p-5 sm:p-8 flex flex-col">
+          <div class="flex items-start justify-between gap-3">
+            <div class="portal-role-icon bg-emerald-50 text-emerald-700"><i class="fa-solid fa-user-gear text-3xl"></i></div>
+            <span class="rounded-full bg-emerald-50 text-emerald-800 border border-emerald-100 px-3 py-1 text-[10px] font-bold tracking-wider">ADMIN WORKSPACE</span>
+          </div>
+          <h3 class="mt-5 text-xl sm:text-2xl font-bold text-slate-900">ผู้จัดอบรม</h3>
+          <p class="mt-2 text-sm leading-relaxed text-slate-600">พื้นที่ปฏิบัติงานสำหรับ ศน.รัชภูมิ เพื่อบริหารคำขอ หลักสูตร และข้อมูลการจัดอบรมด้วยระบบเดิม</p>
+          <ul class="mt-5 space-y-2 text-xs sm:text-sm text-slate-600">
+            <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600"></i> ตรวจสอบและพิจารณาคำขอจากโรงเรียน</li>
+            <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600"></i> เพิ่มและแก้ไขทะเบียนหลักสูตร</li>
+            <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600"></i> บริหารข้อมูลผ่าน Google Sheets</li>
+          </ul>
+          <div class="mt-auto pt-7">
+            <button type="button" onclick="enterAdminPortal()" class="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-3.5 text-sm font-bold shadow-lg shadow-emerald-900/10 transition flex items-center justify-center gap-2">
+              เข้าสู่ระบบผู้จัดอบรม <i class="fa-solid fa-lock"></i>
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <div class="mt-8 text-center text-[11px] sm:text-xs text-slate-500">
+        <p class="font-semibold text-slate-600">สำนักงานศึกษาธิการจังหวัดเชียงใหม่</p>
+        <p class="mt-1">กลุ่มงานนิเทศ ติดตาม และประเมินผลการจัดการศึกษา · นวัตกรรมโดย ศน.รัชภูมิ สมสมัย</p>
+      </div>
+    </div>
+  </section>
+
+<section id="schoolRequestBar" class="hidden bg-emerald-50 border-b border-emerald-100">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <p class="text-sm font-bold text-emerald-950">
@@ -294,12 +424,16 @@
         class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold shadow-sm transition">
         <i class="fa-solid fa-file-circle-plus mr-1"></i> แจ้งความประสงค์อบรม
       </button>
+      <button type="button" onclick="showPortalLanding()"
+        class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-semibold transition">
+        <i class="fa-solid fa-house mr-1"></i> หน้าเลือกบทบาท
+      </button>
     </div>
   </div>
 </section>
 
   <!-- ==================== PUBLIC SCHOOL REQUEST DASHBOARD ==================== -->
-  <section id="schoolRequestDashboardSection" class="bg-white border-b border-slate-200/80">
+  <section id="schoolRequestDashboardSection" class="hidden bg-white border-b border-slate-200/80">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -353,44 +487,142 @@
     </div>
   </section>
 
-  <!-- ==================== ADMIN ACTION BAR ==================== -->
-  <div id="adminStatusBar" class="hidden bg-slate-900 text-white border-b border-slate-800 shadow-md">
+  <!-- ==================== ADMIN STATUS STRIP ==================== -->
+  <div id="adminStatusBar" class="hidden bg-slate-950 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
       <div class="flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span class="font-medium text-slate-200">โหมดผู้ดูแลระบบ: ศน.รัชภูมิ สมสมัย</span>
-        <span class="text-slate-400 hidden sm:inline">(Google Sheet Tab: Training Course)</span>
+        <span class="font-semibold text-slate-100">โหมดผู้ดูแลระบบ: ศน.รัชภูมิ สมสมัย</span>
+        <span class="text-slate-400 hidden sm:inline">· ADMIN WORKSPACE</span>
       </div>
-      <div class="flex items-center gap-2 flex-wrap">
-        <button onclick="openNewCourseForm()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm">
-          <i class="fa-solid fa-plus-circle"></i> บันทึกหลักสูตรใหม่
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="showAdminWorkspace()" class="rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 px-3 py-1.5 text-white font-semibold transition">
+          <i class="fa-solid fa-grip mr-1"></i> เมนูผู้ดูแล
         </button>
-        <button onclick="openEditCourseSelector()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm" title="เลือกหลักสูตรเพื่อแก้ไข">
-          <i class="fa-solid fa-pen-to-square"></i> แก้ไขหลักสูตร
-        </button>
-        <button type="button" onclick="openTrainingRequestsAdmin()"
-  class="px-3 py-1.5 bg-violet-700 hover:bg-violet-600 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm">
-  <i class="fa-solid fa-inbox"></i> คำขอจากโรงเรียน
-</button>
-<button type="button" onclick="openCatalogAdmin()"
-  class="px-3 py-1.5 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm">
-  <i class="fa-solid fa-list-check"></i> จัดการรายการหลักสูตร
-</button>
-<a href="https://docs.google.com/spreadsheets/d/14ZTGU9GJXXE0Kld8DSeeMG8wCQxooDgyIB2qKhKol-I/edit?usp=sharing" target="_blank" rel="noopener noreferrer" rel="noopener noreferrer" class="px-3 py-1.5 bg-green-700 hover:bg-green-600 text-white rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm" title="เปิดฐานข้อมูล Google Sheets">
-          <i class="fa-solid fa-table-cells"></i> Google Sheets <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-        </a>
-        <button onclick="openApiConfigModal()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition" title="ตั้งค่า Web App API URL">
-          <i class="fa-solid fa-gear"></i>
-        </button>
-        <button onclick="fetchData()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition" title="รีเฟรชข้อมูล">
-          <i class="fa-solid fa-rotate"></i>
+        <button type="button" onclick="showPortalLanding()" class="rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 px-3 py-1.5 text-white font-semibold transition">
+          <i class="fa-solid fa-house mr-1"></i> หน้าเลือกบทบาท
         </button>
       </div>
     </div>
   </div>
 
+  <!-- ==================== ADMIN WORKSPACE · LARGE MENU BUTTONS ==================== -->
+  <section id="adminWorkspace" class="hidden portal-shell-bg px-4 sm:px-6 lg:px-8 py-7 sm:py-10">
+    <div class="max-w-7xl mx-auto space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <div class="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-100 px-3 py-1.5 text-[10px] font-bold tracking-wider text-emerald-800">ADMIN WORKSPACE</div>
+          <h2 class="mt-3 text-2xl sm:text-3xl font-bold text-slate-900">ศูนย์บริหารการจัดอบรม</h2>
+          <p class="mt-1 text-sm text-slate-600">ยินดีต้อนรับ ศน.รัชภูมิ · เลือกเมนูเพื่อดำเนินงานตามระบบบริหารเดิม</p>
+        </div>
+        <button type="button" onclick="showPortalLanding()" class="self-start sm:self-auto rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition">
+          <i class="fa-solid fa-house mr-1"></i> หน้าเลือกบทบาท
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="portal-kpi">
+          <p class="text-[11px] text-slate-500">คำขอจากโรงเรียนทั้งหมด</p>
+          <p id="adminDashRequests" class="mt-1 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">—</p>
+        </div>
+        <div class="portal-kpi">
+          <p class="text-[11px] text-amber-700">รอตรวจสอบ</p>
+          <p id="adminDashWaiting" class="mt-1 text-2xl sm:text-3xl font-bold text-amber-700 tabular-nums">—</p>
+        </div>
+        <div class="portal-kpi">
+          <p class="text-[11px] text-blue-700">อยู่ระหว่างพิจารณา</p>
+          <p id="adminDashReviewing" class="mt-1 text-2xl sm:text-3xl font-bold text-blue-700 tabular-nums">—</p>
+        </div>
+        <div class="portal-kpi">
+          <p class="text-[11px] text-emerald-700">หลักสูตรในทะเบียน</p>
+          <p id="adminDashCourses" class="mt-1 text-2xl sm:text-3xl font-bold text-emerald-700 tabular-nums">—</p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">เมนูบริหารจัดการ</h3>
+          <p class="text-xs text-slate-500 mt-0.5">เลือกเมนูเพื่อเปิดเครื่องมือเดิมของระบบ</p>
+        </div>
+        <span class="hidden sm:inline-flex text-[11px] text-slate-400">TRAINING MANAGEMENT</span>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+        <button type="button" onclick="openTrainingRequestsAdmin()" class="portal-menu-card">
+          <span class="portal-menu-icon bg-violet-50 text-violet-700"><i class="fa-solid fa-inbox"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">คำขอจากโรงเรียน</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">ตรวจสอบ พิจารณา และบันทึกผลคำขอ</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-violet-700">เปิดรายการ <i class="fa-solid fa-arrow-right ml-1"></i></span>
+        </button>
+
+        <button type="button" onclick="showAdminCourseRegister()" class="portal-menu-card">
+          <span class="portal-menu-icon bg-blue-50 text-blue-700"><i class="fa-solid fa-table-list"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">ทะเบียนหลักสูตร</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">ดูและบริหารข้อมูลหลักสูตรการอบรมเดิม</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-blue-700">เปิดทะเบียน <i class="fa-solid fa-arrow-right ml-1"></i></span>
+        </button>
+
+        <button type="button" onclick="openNewCourseForm()" class="portal-menu-card">
+          <span class="portal-menu-icon bg-emerald-50 text-emerald-700"><i class="fa-solid fa-circle-plus"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">บันทึกหลักสูตรใหม่</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">เพิ่มข้อมูลหลักสูตรลงทะเบียนเดิม</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-emerald-700">เพิ่มหลักสูตร <i class="fa-solid fa-arrow-right ml-1"></i></span>
+        </button>
+
+        <button type="button" onclick="openEditCourseSelector()" class="portal-menu-card">
+          <span class="portal-menu-icon bg-amber-50 text-amber-700"><i class="fa-solid fa-pen-to-square"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">แก้ไขหลักสูตร</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">เลือกหลักสูตรเดิมเพื่อปรับปรุงข้อมูล</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-amber-700">แก้ไขข้อมูล <i class="fa-solid fa-arrow-right ml-1"></i></span>
+        </button>
+
+        <button type="button" onclick="openCatalogAdmin()" class="portal-menu-card">
+          <span class="portal-menu-icon bg-cyan-50 text-cyan-700"><i class="fa-solid fa-list-check"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">จัดการรายการหลักสูตร</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">จัดการตัวเลือกหลักสูตรในแบบฟอร์มโรงเรียน</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-cyan-700">จัดการรายการ <i class="fa-solid fa-arrow-right ml-1"></i></span>
+        </button>
+
+        <a href="https://docs.google.com/spreadsheets/d/14ZTGU9GJXXE0Kld8DSeeMG8wCQxooDgyIB2qKhKol-I/edit?usp=sharing" target="_blank" rel="noopener noreferrer" class="portal-menu-card">
+          <span class="portal-menu-icon bg-green-50 text-green-700"><i class="fa-solid fa-table-cells-large"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">ฐานข้อมูล Google Sheets</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">เปิดทะเบียนข้อมูลที่เชื่อมต่อกับระบบ</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-green-700">เปิด Google Sheets <i class="fa-solid fa-arrow-up-right-from-square ml-1"></i></span>
+        </a>
+
+        <button type="button" onclick="openApiConfigModal()" class="portal-menu-card">
+          <span class="portal-menu-icon bg-slate-100 text-slate-700"><i class="fa-solid fa-plug"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">ตั้งค่าการเชื่อมต่อ</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">ตั้งค่า Google Apps Script Web App URL</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-slate-700">ตั้งค่า API <i class="fa-solid fa-arrow-right ml-1"></i></span>
+        </button>
+
+        <button id="adminWorkspaceRefresh" type="button" onclick="refreshAdminWorkspace()" class="portal-menu-card">
+          <span class="portal-menu-icon bg-indigo-50 text-indigo-700"><i class="fa-solid fa-rotate"></i></span>
+          <span class="font-bold text-sm sm:text-base text-slate-900">รีเฟรชข้อมูล</span>
+          <span class="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-500">ดึงข้อมูลล่าสุดจาก Google Sheets</span>
+          <span class="mt-auto pt-3 text-xs font-bold text-indigo-700">อัปเดตข้อมูล <i class="fa-solid fa-arrow-right ml-1"></i></span>
+        </button>
+      </div>
+      <p class="rounded-xl border border-slate-200 bg-white/80 p-3 text-[11px] sm:text-xs leading-relaxed text-slate-500">
+        <i class="fa-solid fa-shield-halved text-emerald-700 mr-1"></i>
+        หน้าจอนี้เป็นเมนูทางลัดสำหรับผู้ดูแล การทำงานและการบันทึกข้อมูลยังใช้ระบบเดิมที่เชื่อมต่อ Google Sheets
+      </p>
+    </div>
+  </section>
+
   <!-- ==================== MAIN CONTENT ==================== -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+  <main id="mainAppContent" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div id="mainPortalNav" class="hidden flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+      <div>
+        <p id="mainPortalNavTitle" class="text-sm font-bold text-slate-800">ทะเบียนหลักสูตรการอบรม</p>
+        <p id="mainPortalNavDescription" class="text-[11px] text-slate-500">ข้อมูลหลักสูตรจากระบบเดิม</p>
+      </div>
+      <button type="button" onclick="returnFromMainPortal()" class="rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-700 transition">
+        <i class="fa-solid fa-arrow-left mr-1"></i> <span id="mainPortalBackLabel">กลับหน้าเลือกบทบาท</span>
+      </button>
+    </div>
+
     
     <!-- Loading Spinner -->
     <div id="loading" class="py-20 text-center space-y-3">
@@ -845,6 +1077,142 @@
     let isPadletEnabled = false;
     let isTranscriptEnabled = false;
 
+
+    // ==================== ROLE-BASED PORTAL NAVIGATION ====================
+    let activePortalView = 'landing';
+
+    function portalElement(id) { return document.getElementById(id); }
+    function portalShow(id, visible) {
+      const el = portalElement(id);
+      if (el) el.classList.toggle('hidden', !visible);
+    }
+
+    function showPortalLanding() {
+      activePortalView = 'landing';
+      document.body.classList.add('portal-mode-landing');
+      const landingUrl = new URL(location.href);
+      if (landingUrl.searchParams.has('course')) {
+        landingUrl.searchParams.delete('course');
+        history.replaceState(null, '', landingUrl.href);
+      }
+      portalShow('detail17', false);
+      portalShow('portalLanding', true);
+      portalShow('schoolRequestBar', false);
+      portalShow('schoolRequestDashboardSection', false);
+      portalShow('adminWorkspace', false);
+      portalShow('adminStatusBar', false);
+      portalShow('mainAppContent', false);
+      portalShow('mainPortalNav', false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function enterSchoolPortal() {
+      activePortalView = 'school';
+      document.body.classList.remove('portal-mode-landing');
+      portalShow('portalLanding', false);
+      portalShow('schoolRequestBar', true);
+      portalShow('schoolRequestDashboardSection', true);
+      portalShow('adminWorkspace', false);
+      portalShow('adminStatusBar', false);
+      portalShow('mainAppContent', true);
+      portalShow('mainPortalNav', true);
+      const title = portalElement('mainPortalNavTitle');
+      const desc = portalElement('mainPortalNavDescription');
+      const back = portalElement('mainPortalBackLabel');
+      if (title) title.textContent = 'ทะเบียนหลักสูตรการอบรม';
+      if (desc) desc.textContent = 'หลักสูตรและข้อมูลการอบรมที่เปิดเผยสำหรับโรงเรียนและสถานศึกษา';
+      if (back) back.textContent = 'กลับหน้าเลือกบทบาท';
+      if (!hasLoadedCourseData) fetchData();
+      if (!publicTrainingDashboardLastLoaded) loadPublicTrainingDashboard();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function enterAdminPortal() {
+      if (currentAdminPin) {
+        await showAdminWorkspace();
+        return;
+      }
+      await openAdminModal();
+    }
+
+    async function showAdminWorkspace() {
+      if (!currentAdminPin) {
+        await openAdminModal();
+        return;
+      }
+      activePortalView = 'admin';
+      document.body.classList.remove('portal-mode-landing');
+      portalShow('portalLanding', false);
+      portalShow('schoolRequestBar', false);
+      portalShow('schoolRequestDashboardSection', false);
+      portalShow('adminWorkspace', true);
+      portalShow('adminStatusBar', true);
+      portalShow('mainAppContent', false);
+      portalShow('mainPortalNav', false);
+      if (!hasLoadedCourseData) await fetchData();
+      if (!publicTrainingDashboardLastLoaded) loadPublicTrainingDashboard();
+      updateAdminWorkspaceStats();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showAdminCourseRegister() {
+      if (!currentAdminPin) {
+        Swal.fire('กรุณาเข้าสู่ระบบผู้ดูแลก่อน');
+        return;
+      }
+      activePortalView = 'admin-courses';
+      document.body.classList.remove('portal-mode-landing');
+      portalShow('portalLanding', false);
+      portalShow('schoolRequestBar', false);
+      portalShow('schoolRequestDashboardSection', false);
+      portalShow('adminWorkspace', false);
+      portalShow('adminStatusBar', true);
+      portalShow('mainAppContent', true);
+      portalShow('mainPortalNav', true);
+      const title = portalElement('mainPortalNavTitle');
+      const desc = portalElement('mainPortalNavDescription');
+      const back = portalElement('mainPortalBackLabel');
+      if (title) title.textContent = 'ทะเบียนหลักสูตรการอบรม';
+      if (desc) desc.textContent = 'พื้นที่บริหารทะเบียนหลักสูตรและเครื่องมือเดิมของผู้ดูแล';
+      if (back) back.textContent = 'กลับเมนูผู้ดูแล';
+      if (!hasLoadedCourseData) fetchData();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function returnFromMainPortal() {
+      if (activePortalView === 'admin-courses' && currentAdminPin) {
+        showAdminWorkspace();
+      } else {
+        showPortalLanding();
+      }
+    }
+
+    async function refreshAdminWorkspace() {
+      const button = portalElement('adminWorkspaceRefresh');
+      const icon = button?.querySelector('.portal-menu-icon i');
+      if (button) button.disabled = true;
+      icon?.classList.add('fa-spin');
+      try {
+        await Promise.all([fetchData(), loadPublicTrainingDashboard(true)]);
+        updateAdminWorkspaceStats();
+        Swal.fire({ icon: 'success', title: 'อัปเดตข้อมูลแล้ว', timer: 1000, showConfirmButton: false });
+      } catch (error) {
+        Swal.fire({ icon: 'error', title: 'รีเฟรชไม่สำเร็จ', text: error.message || 'กรุณาลองใหม่' });
+      } finally {
+        if (button) button.disabled = false;
+        icon?.classList.remove('fa-spin');
+      }
+    }
+
+    function updateAdminWorkspaceStats() {
+      const requests = Array.isArray(publicTrainingDashboardCache) ? publicTrainingDashboardCache : [];
+      const setText = (id, value) => { const el = portalElement(id); if (el) el.textContent = Number(value || 0).toLocaleString('th-TH'); };
+      setText('adminDashRequests', requests.length);
+      setText('adminDashWaiting', requests.filter(x => String(x.status || 'รอตรวจสอบ') === 'รอตรวจสอบ').length);
+      setText('adminDashReviewing', requests.filter(x => String(x.status || '') === 'อยู่ระหว่างพิจารณา').length);
+      setText('adminDashCourses', Array.isArray(allCoursesData) ? allCoursesData.length : 0);
+    }
+
     function toggleRegistrationOption(enable) {
       isRegistrationEnabled = enable;
       const btnOn = document.getElementById('btnRegOn');
@@ -1197,6 +1565,7 @@
       }
       document.getElementById('contentArea').classList.remove('hidden');
       allCoursesData = res.courses || [];
+      updateAdminWorkspaceStats();
       updateYears();
       
       const openCount = allCoursesData.filter(c => c.status === 'เปิดการอบรม' || c.status === 'open').length;
@@ -1794,6 +2163,7 @@ function renderPublicTrainingDashboard(requests) {
   document.getElementById('srDashApproved').textContent = approved;
   document.getElementById('srDashRejected').textContent = count('ไม่อนุมัติ / ยกเลิก');
   document.getElementById('schoolRequestDashboardCount').textContent = rows.length.toLocaleString('th-TH') + ' รายการ';
+  updateAdminWorkspaceStats();
 
   const target = document.getElementById('schoolRequestDashboardRows');
   if (!rows.length) {
@@ -2482,11 +2852,11 @@ async function editSchoolCatalogItem(encoded) {
       if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasApiUrl))throw Error('API URL ไม่ถูกต้อง');
       const res=await fetch(gasApiUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});if(!res.ok)throw Error('HTTP '+res.status);return res.json();
     }
-    function logoutUI(){currentAdminPin=null;document.getElementById('adminStatusBar').classList.add('hidden');document.getElementById('adminBtnLabel').innerText='ผู้ดูแลระบบ';filterCourses(true);if(course17){custom17=null;route17();}}
+    function logoutUI(){currentAdminPin=null;document.getElementById('adminStatusBar').classList.add('hidden');document.getElementById('adminBtnLabel').innerText='ผู้ดูแลระบบ';filterCourses(true);if(course17){custom17=null;route17();}showPortalLanding();}
     async function openAdminModal(){
       if(currentAdminPin){try{await adminApi({action:'logout'});}catch(e){}logoutUI();return;}
       const result=await Swal.fire({title:'เข้าสู่ระบบผู้ดูแล',input:'password',showCancelButton:true,confirmButtonText:'เข้าสู่ระบบ',showLoaderOnConfirm:true,preConfirm:async password=>{try{const r=await adminApi({action:'login',password});if(!r.success)throw Error(r.message);return r.token;}catch(e){Swal.showValidationMessage(escapeHtml(e.message));return false;}}});
-      if(result.isConfirmed&&result.value){currentAdminPin=result.value;document.getElementById('adminStatusBar').classList.remove('hidden');document.getElementById('adminBtnLabel').innerText='ออกจากระบบ';if(!hasLoadedCourseData)await fetchData();}
+      if(result.isConfirmed&&result.value){currentAdminPin=result.value;document.getElementById('adminStatusBar').classList.remove('hidden');document.getElementById('adminBtnLabel').innerText='ออกจากระบบ';if(!hasLoadedCourseData)await fetchData();await showAdminWorkspace();}
     }
     function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
     function safeUrl(v){try{const u=new URL(String(v));return ['http:','https:'].includes(u.protocol)?escapeHtml(u.href):'';}catch(e){return '';}}
@@ -4093,7 +4463,7 @@ module.exports = QRCode;
     function home17(){const u=new URL(location.href);u.searchParams.delete('course');history.pushState(null,'',u.href);route17();}
     function message17(c){return [(['open','เปิดการอบรม'].includes(c.status)&&c.linkRegistration?'📢 ขอเชิญเข้าร่วมการอบรม':'📢 ข้อมูลหลักสูตรการอบรม'),c.topic,'กลุ่มเป้าหมาย: '+c.target,'กำหนดการ: '+c.date,'รูปแบบ: '+String(c.type).toUpperCase(),'สถานที่: '+c.place,'สถานะ: '+c.status,'รายละเอียด: '+courseUrl17(c),'จัดโดยสำนักงานศึกษาธิการจังหวัดเชียงใหม่'].join('\n');}
     function hours17(c){const x=schedule16(c);if(!x?.start)return '';const mins=t=>{const [h,m]=t.split(':').map(Number);return h*60+m;};return ((mins(x.end)-mins(x.start))/60).toLocaleString('th-TH',{maximumFractionDigits:2})+' ชั่วโมง (ตามช่วงเวลา ไม่หักเวลาพัก)';}
-    function route17(){const id=new URL(location.href).searchParams.get('course'),panel=document.getElementById('detail17'),main=document.getElementById('contentArea');if(!id){course17=null;mediaRun17++;panel.classList.add('hidden');main.classList.remove('hidden');document.title='ระบบบริหารการจัดอบรม - นักเล่าเรื่อง ศธจ.เชียงใหม่';return;}main.classList.add('hidden');panel.classList.remove('hidden');const c=allCoursesData.find(x=>x.courseId===id);if(!c){course17=null;mediaRun17++;panel.innerHTML='<button class="border rounded-lg p-2" onclick="home17()">← กลับหน้าหลัก</button><p class="p-5">ไม่พบหลักสูตร หรือหลักสูตรถูกนำออกจากระบบ</p>';return;}if(course17?.courseId!==c.courseId)custom17=null;course17=c;document.title=c.topic+' | ระบบบริหารการจัดอบรม';const u=courseUrl17(c);const links=[['สมัครอบรม',c.linkRegistration],['รายชื่อผู้สมัคร',c.linkName],...(c.linkMaterials||[]).map((v,i)=>['เอกสารประกอบ '+(i+1),v]),['ตรวจความถูกต้อง',c.linkRecheck],['รับเกียรติบัตร',c.linkCertificated],['Padlet',c.linkPadlet],['สรุปผลการอบรม',c.linkSummary],['Google Calendar',calendarLink16(c)]];const btn='class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold hover:bg-slate-100"';panel.innerHTML=`<div class="flex flex-wrap items-start justify-between gap-3"><button type="button" class="detail-back-btn171" onclick="home17()"><span class="backicon171"><i class="fa-solid fa-arrow-left"></i></span><span class="backtext171"><small>กลับไปยังหน้าหลัก</small><strong>กลับทะเบียนหลักสูตร</strong></span></button><span class="text-xs text-slate-500 pt-2">SMART TRAINING PORTAL · V1.7.2</span></div><article class="card-academic rounded-3xl border overflow-hidden shadow-sm"><header class="bg-gradient-to-br from-blue-950 to-blue-600 text-white p-6 sm:p-9"><p class="text-xs text-blue-100 mb-3">สำนักงานศึกษาธิการจังหวัดเชียงใหม่</p><p class="text-xs font-bold text-amber-200 mb-3">${escapeHtml(String(c.type).toUpperCase())} · ${escapeHtml(c.status)}</p><h1 class="text-2xl sm:text-4xl font-bold leading-relaxed">${escapeHtml(c.topic)}</h1><p class="mt-4 text-sm">${escapeHtml(c.date)}</p></header><div class="p-5 sm:p-7 space-y-4"><h2 class="font-bold text-lg">รายละเอียดหลักสูตร</h2><dl class="grid sm:grid-cols-2 gap-3 text-sm">${[['กลุ่มเป้าหมาย',c.target],['กำหนดการ',c.date],['รูปแบบ',String(c.type).toUpperCase()],['สถานที่',c.place],['ระยะเวลา',hours17(c)||'ไม่ระบุ'],['สถานะตามเวลา',timing16(c)]].map(([k,v])=>'<div class="bg-slate-50 rounded-xl p-3"><dt class="text-xs text-slate-500">'+k+'</dt><dd class="font-medium text-slate-800 break-words">'+escapeHtml(v)+'</dd></div>').join('')}</dl><h2 class="font-bold">บริการและแหล่งเรียนรู้</h2><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${links.map(([k,v])=>safeUrl(v)?'<a target="_blank" rel="noopener noreferrer" class="rounded-xl bg-blue-50 border border-blue-200 text-blue-800 p-3 text-xs font-semibold" href="'+safeUrl(v)+'">'+k+' ↗</a>':'').join('')||'<p class="text-sm text-slate-500">ยังไม่มีลิงก์บริการ</p>'}</div></div></article><section class="card-academic rounded-3xl border p-5 space-y-4"><h2 class="font-bold text-lg">แชร์และสร้างสื่อประชาสัมพันธ์</h2><input readonly class="w-full border rounded-xl p-2 text-xs" value="${escapeHtml(u)}" aria-label="ลิงก์หลักสูตร"><div class="flex flex-wrap gap-2"><button ${btn} onclick="copy17(courseUrl17(course17))">คัดลอกลิงก์</button><button ${btn} onclick="share17()">แชร์หลักสูตร</button><a ${btn} target="_blank" rel="noopener noreferrer" href="https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(u)}">LINE ↗</a><a ${btn} target="_blank" rel="noopener noreferrer" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}">Facebook ↗</a><button ${btn} onclick="copy17(message17(course17))">คัดลอกข้อความ</button></div><div class="grid md:grid-cols-[220px_1fr] gap-5"><div class="space-y-2"><h3 class="font-bold text-sm">QR Code ประจำหลักสูตร</h3><div id="qr17" class="bg-white p-3 inline-block border rounded-xl"></div><button ${btn} onclick="download17('qr')">ดาวน์โหลด QR PNG</button><p class="text-xs text-slate-500">QR เปิดหน้ารายละเอียดหลักสูตรโดยตรง</p></div><div class="space-y-3 min-w-0"><h3 class="font-bold text-sm">ภาพปกอัตโนมัติ · PNG</h3><div class="flex flex-wrap gap-2 items-center"><select id="theme17" class="border rounded-lg p-2 text-xs" onchange="renderMedia17()"><option value="academic">Academic Blue</option><option value="technology">Modern Technology</option><option value="minimal">Minimal Official</option><option value="green">Green Education</option><option value="creative">Creative Learning</option></select><button ${btn} onclick="download17('poster')">ดาวน์โหลดโปสเตอร์</button></div>${currentAdminPin?'<label class="block text-xs">ภาพพื้นหลังจากเครื่อง (เฉพาะการสร้างโปสเตอร์ครั้งนี้)<input type="file" accept="image/png,image/jpeg,image/webp" class="block mt-2 max-w-full" onchange="customCover17(this)"></label><button '+btn+' onclick="custom17=null;renderMedia17()">คืนภาพอัตโนมัติ</button>':''}<canvas id="poster17" width="1600" height="900" class="w-full rounded-xl border" aria-label="ตัวอย่างโปสเตอร์"></canvas><p id="mediaStatus17" class="text-xs text-slate-500" role="status"></p></div></div><textarea readonly class="w-full rounded-xl border p-3 text-sm" rows="8" aria-label="ข้อความประชาสัมพันธ์">${escapeHtml(message17(c))}</textarea></section>`;renderMedia17();}
+    function route17(){const id=new URL(location.href).searchParams.get('course'),panel=document.getElementById('detail17'),main=document.getElementById('contentArea');if(!id){course17=null;mediaRun17++;panel.classList.add('hidden');main.classList.remove('hidden');document.title='Training Workflow Portal Hub | ระบบบริหารการจัดอบรม';return;}if(activePortalView==='landing')enterSchoolPortal();main.classList.add('hidden');panel.classList.remove('hidden');const c=allCoursesData.find(x=>x.courseId===id);if(!c){course17=null;mediaRun17++;panel.innerHTML='<button class="border rounded-lg p-2" onclick="home17()">← กลับหน้าหลัก</button><p class="p-5">ไม่พบหลักสูตร หรือหลักสูตรถูกนำออกจากระบบ</p>';return;}if(course17?.courseId!==c.courseId)custom17=null;course17=c;document.title=c.topic+' | ระบบบริหารการจัดอบรม';const u=courseUrl17(c);const links=[['สมัครอบรม',c.linkRegistration],['รายชื่อผู้สมัคร',c.linkName],...(c.linkMaterials||[]).map((v,i)=>['เอกสารประกอบ '+(i+1),v]),['ตรวจความถูกต้อง',c.linkRecheck],['รับเกียรติบัตร',c.linkCertificated],['Padlet',c.linkPadlet],['สรุปผลการอบรม',c.linkSummary],['Google Calendar',calendarLink16(c)]];const btn='class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold hover:bg-slate-100"';panel.innerHTML=`<div class="flex flex-wrap items-start justify-between gap-3"><button type="button" class="detail-back-btn171" onclick="home17()"><span class="backicon171"><i class="fa-solid fa-arrow-left"></i></span><span class="backtext171"><small>กลับไปยังหน้าหลัก</small><strong>กลับทะเบียนหลักสูตร</strong></span></button><span class="text-xs text-slate-500 pt-2">SMART TRAINING PORTAL · V1.7.2</span></div><article class="card-academic rounded-3xl border overflow-hidden shadow-sm"><header class="bg-gradient-to-br from-blue-950 to-blue-600 text-white p-6 sm:p-9"><p class="text-xs text-blue-100 mb-3">สำนักงานศึกษาธิการจังหวัดเชียงใหม่</p><p class="text-xs font-bold text-amber-200 mb-3">${escapeHtml(String(c.type).toUpperCase())} · ${escapeHtml(c.status)}</p><h1 class="text-2xl sm:text-4xl font-bold leading-relaxed">${escapeHtml(c.topic)}</h1><p class="mt-4 text-sm">${escapeHtml(c.date)}</p></header><div class="p-5 sm:p-7 space-y-4"><h2 class="font-bold text-lg">รายละเอียดหลักสูตร</h2><dl class="grid sm:grid-cols-2 gap-3 text-sm">${[['กลุ่มเป้าหมาย',c.target],['กำหนดการ',c.date],['รูปแบบ',String(c.type).toUpperCase()],['สถานที่',c.place],['ระยะเวลา',hours17(c)||'ไม่ระบุ'],['สถานะตามเวลา',timing16(c)]].map(([k,v])=>'<div class="bg-slate-50 rounded-xl p-3"><dt class="text-xs text-slate-500">'+k+'</dt><dd class="font-medium text-slate-800 break-words">'+escapeHtml(v)+'</dd></div>').join('')}</dl><h2 class="font-bold">บริการและแหล่งเรียนรู้</h2><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${links.map(([k,v])=>safeUrl(v)?'<a target="_blank" rel="noopener noreferrer" class="rounded-xl bg-blue-50 border border-blue-200 text-blue-800 p-3 text-xs font-semibold" href="'+safeUrl(v)+'">'+k+' ↗</a>':'').join('')||'<p class="text-sm text-slate-500">ยังไม่มีลิงก์บริการ</p>'}</div></div></article><section class="card-academic rounded-3xl border p-5 space-y-4"><h2 class="font-bold text-lg">แชร์และสร้างสื่อประชาสัมพันธ์</h2><input readonly class="w-full border rounded-xl p-2 text-xs" value="${escapeHtml(u)}" aria-label="ลิงก์หลักสูตร"><div class="flex flex-wrap gap-2"><button ${btn} onclick="copy17(courseUrl17(course17))">คัดลอกลิงก์</button><button ${btn} onclick="share17()">แชร์หลักสูตร</button><a ${btn} target="_blank" rel="noopener noreferrer" href="https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(u)}">LINE ↗</a><a ${btn} target="_blank" rel="noopener noreferrer" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}">Facebook ↗</a><button ${btn} onclick="copy17(message17(course17))">คัดลอกข้อความ</button></div><div class="grid md:grid-cols-[220px_1fr] gap-5"><div class="space-y-2"><h3 class="font-bold text-sm">QR Code ประจำหลักสูตร</h3><div id="qr17" class="bg-white p-3 inline-block border rounded-xl"></div><button ${btn} onclick="download17('qr')">ดาวน์โหลด QR PNG</button><p class="text-xs text-slate-500">QR เปิดหน้ารายละเอียดหลักสูตรโดยตรง</p></div><div class="space-y-3 min-w-0"><h3 class="font-bold text-sm">ภาพปกอัตโนมัติ · PNG</h3><div class="flex flex-wrap gap-2 items-center"><select id="theme17" class="border rounded-lg p-2 text-xs" onchange="renderMedia17()"><option value="academic">Academic Blue</option><option value="technology">Modern Technology</option><option value="minimal">Minimal Official</option><option value="green">Green Education</option><option value="creative">Creative Learning</option></select><button ${btn} onclick="download17('poster')">ดาวน์โหลดโปสเตอร์</button></div>${currentAdminPin?'<label class="block text-xs">ภาพพื้นหลังจากเครื่อง (เฉพาะการสร้างโปสเตอร์ครั้งนี้)<input type="file" accept="image/png,image/jpeg,image/webp" class="block mt-2 max-w-full" onchange="customCover17(this)"></label><button '+btn+' onclick="custom17=null;renderMedia17()">คืนภาพอัตโนมัติ</button>':''}<canvas id="poster17" width="1600" height="900" class="w-full rounded-xl border" aria-label="ตัวอย่างโปสเตอร์"></canvas><p id="mediaStatus17" class="text-xs text-slate-500" role="status"></p></div></div><textarea readonly class="w-full rounded-xl border p-3 text-sm" rows="8" aria-label="ข้อความประชาสัมพันธ์">${escapeHtml(message17(c))}</textarea></section>`;renderMedia17();}
     async function copy17(s){try{await navigator.clipboard.writeText(s);Swal.fire({icon:'success',text:'คัดลอกแล้ว',timer:1200,showConfirmButton:false});}catch(e){Swal.fire({title:'คัดลอกข้อความ',input:'textarea',inputValue:s});}}
     async function share17(){const url=courseUrl17(course17);if(navigator.share){try{await navigator.share({title:course17.topic,text:course17.topic,url});return;}catch(e){if(e.name==='AbortError')return;}}copy17(url);}
     function wrap17(ctx,s,max){
