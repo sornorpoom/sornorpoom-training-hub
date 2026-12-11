@@ -286,17 +286,13 @@
         <i class="fa-solid fa-school mr-1.5"></i> สำหรับโรงเรียนและสถานศึกษา
       </p>
       <p class="text-xs text-emerald-800 mt-0.5">
-        แจ้งความต้องการพัฒนาบุคลากร และติดตามผลการพิจารณาคำขออบรม
+        แจ้งความต้องการพัฒนาบุคลากร และตรวจสอบภาพรวมสถานะผ่าน Dashboard ด้านล่าง
       </p>
     </div>
     <div class="flex flex-wrap gap-2 shrink-0">
       <button type="button" onclick="openTrainingRequestForm()"
         class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold shadow-sm transition">
         <i class="fa-solid fa-file-circle-plus mr-1"></i> แจ้งความประสงค์อบรม
-      </button>
-      <button type="button" onclick="openTrainingRequestStatus()"
-        class="px-4 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs sm:text-sm font-semibold transition">
-        <i class="fa-solid fa-magnifying-glass mr-1"></i> ติดตามคำขอ
       </button>
     </div>
   </div>
@@ -2285,61 +2281,161 @@ async function openCatalogAdmin(useCache = false) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// ตัวเลือกหมวดหมู่มาตรฐาน ออกแบบให้ครอบคลุมหลักสูตรเดิมในทะเบียน
+// ---------------------------------------------------------------------------
+const SCHOOL_CATALOG_CATEGORIES = [
+  'การจัดการเรียนรู้และการออกแบบกิจกรรม',
+  'การวัดและประเมินผลทางการศึกษา',
+  'การวิจัยในชั้นเรียนและสถิติ',
+  'นวัตกรรมการศึกษาและการพัฒนาผู้เรียน',
+  'เทคโนโลยีดิจิทัลและ AI เพื่อการศึกษา',
+  'การอ่าน ภาษา และการพัฒนาทักษะผู้เรียน',
+  'การบริหารจัดการและสารสนเทศทางการศึกษา'
+];
+
+const SCHOOL_CATALOG_DEFAULT_TARGET = 'ผู้บริหาร ครูผู้สอน และบุคลากรทางการศึกษา';
+
+function suggestSchoolCatalogCategory(courseName) {
+  const name = String(courseName || '').toLowerCase();
+
+  if (/jamovi|วิจัยในชั้นเรียน|วิพากษ์การวิจัย|การวิจัยในชั้นเรียน/.test(name)) {
+    return 'การวิจัยในชั้นเรียนและสถิติ';
+  }
+  if (/การอ่าน|พัฒนาการอ่าน|ภาษาไทย|ทักษะภาษา/.test(name)) {
+    return 'การอ่าน ภาษา และการพัฒนาทักษะผู้เรียน';
+  }
+  if (/นวัตกรรม|design thinking|คิดเชิงออกแบบ/.test(name)) {
+    return 'นวัตกรรมการศึกษาและการพัฒนาผู้เรียน';
+  }
+  if (/o-net|b-net|rt\b|nt\b|การประเมิน|ผลการทดสอบ|ผลการประเมิน|สมรรถนะ|bnet|onet/.test(name)) {
+    return 'การวัดและประเมินผลทางการศึกษา';
+  }
+  if (/web ?app|webapp|gemini|notebook|ปัญญาประดิษฐ์|โปรแกรมคอมพิวเตอร์|เทคโนโลยีดิจิทัล/.test(name)) {
+    return 'เทคโนโลยีดิจิทัลและ AI เพื่อการศึกษา';
+  }
+  if (/สารสนเทศ|ระบบบริหาร|การบริหารจัดการ/.test(name)) {
+    return 'การบริหารจัดการและสารสนเทศทางการศึกษา';
+  }
+  return 'การจัดการเรียนรู้และการออกแบบกิจกรรม';
+}
+
 async function editSchoolCatalogItem(encoded) {
   const item = encoded ? JSON.parse(decodeURIComponent(encoded)) :
     { id: '', name: '', category: '', description: '', target: '', active: true, sortOrder: 0 };
+
+  // หลักสูตรใหม่ได้ลำดับถัดจากเลขสูงสุดเสมอ ส่วนหลักสูตรเดิมคงลำดับเดิม
   const nextSortOrder = Math.max(0, ...schoolCatalogAdminCache.map(x => Number(x.sortOrder) || 0)) + 1;
-  const categories = [...new Set(schoolCatalogAdminCache.map(x => String(x.category || '').trim()).filter(Boolean))];
-  const targets = [...new Set(schoolCatalogAdminCache.map(x => String(x.target || '').trim()).filter(Boolean))];
-  if (item.category && !categories.includes(item.category)) categories.push(item.category);
-  if (item.target && !targets.includes(item.target)) targets.push(item.target);
-  const makeOptions = (values, current) =>
-    '<option value="">เลือกจากรายการ</option>' +
-    values.map(value => '<option value="' + escapeHtml(value) + '" ' + (value === current ? 'selected' : '') + '>' + escapeHtml(value) + '</option>').join('') +
-    '<option value="__custom__">＋ เพิ่มรายการใหม่</option>';
+  const assignedSortOrder = item.id ? (Number(item.sortOrder) || nextSortOrder) : nextSortOrder;
+
+  // สำหรับข้อมูลเก่าที่ใช้หมวดหมู่รวม "หลักสูตรจากทะเบียนเดิม"
+  // เสนอหมวดหมู่ที่เหมาะสมจากชื่อหลักสูตร เพื่อให้เลือก/บันทึกเป็นหมวดหมู่มาตรฐานได้
+  const currentCategory = SCHOOL_CATALOG_CATEGORIES.includes(String(item.category || '').trim())
+    ? String(item.category).trim()
+    : (item.id ? suggestSchoolCatalogCategory(item.name) : '');
+
+  // กลุ่มเป้าหมายมีเพียง 2 ตัวเลือกตามที่กำหนด
+  // ค่าเดิมที่ไม่ตรงกับตัวเลือกมาตรฐานจะถูกเก็บไว้ในช่อง "อื่น ๆ โปรดระบุ"
+  const currentTarget = String(item.target || '').trim();
+  const targetIsStandard = !currentTarget || currentTarget === SCHOOL_CATALOG_DEFAULT_TARGET;
+
+  const categoryOptions =
+    '<option value="">เลือกหมวดหมู่</option>' +
+    SCHOOL_CATALOG_CATEGORIES.map(category =>
+      '<option value="' + escapeHtml(category) + '" ' +
+      (category === currentCategory ? 'selected' : '') + '>' +
+      escapeHtml(category) + '</option>'
+    ).join('');
+
+  const targetOptions =
+    '<option value="standard" ' + (targetIsStandard ? 'selected' : '') + '>' +
+      escapeHtml(SCHOOL_CATALOG_DEFAULT_TARGET) + '</option>' +
+    '<option value="__other__" ' + (!targetIsStandard ? 'selected' : '') + '>อื่น ๆ โปรดระบุ</option>';
 
   const result = await Swal.fire({
     title: item.id ? 'แก้ไขรายการหลักสูตร' : 'เพิ่มรายการหลักสูตร',
     html: '<div class="text-left space-y-3">' +
       schoolRequestField('ชื่อหลักสูตร', 'srCatalogName', 'text', 'ชื่อหลักสูตรที่โรงเรียนจะเลือก', true) +
-      '<label class="block text-xs font-semibold">หมวดหมู่<select id="srCatalogCategory" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm">' + makeOptions(categories, item.category) + '</select><input id="srCatalogCategoryCustom" type="text" class="hidden mt-2 w-full rounded-xl border px-3 py-2 text-sm" placeholder="ระบุหมวดหมู่ใหม่"></label>' +
-      '<label class="block text-xs font-semibold">รายละเอียดหลักสูตร<textarea id="srCatalogDescription" rows="3" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm" placeholder="คำอธิบายสั้น ๆ"></textarea></label>' +
-      '<label class="block text-xs font-semibold">กลุ่มเป้าหมายเบื้องต้น<select id="srCatalogTarget" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm">' + makeOptions(targets, item.target) + '</select><input id="srCatalogTargetCustom" type="text" class="hidden mt-2 w-full rounded-xl border px-3 py-2 text-sm" placeholder="ระบุกลุ่มเป้าหมายใหม่"></label>' +
-      '<label class="block text-xs font-semibold">ลำดับการแสดงผล<input id="srCatalogSort" type="number" min="1" value="' + (item.id ? (Number(item.sortOrder) || nextSortOrder) : nextSortOrder) + '" ' + (item.id ? '' : 'readonly') + ' class="mt-1 w-full rounded-xl border px-3 py-2 text-sm ' + (item.id ? '' : 'bg-slate-100 text-slate-500') + '">' +
-      (item.id ? '<span class="text-[10px] text-slate-400">แก้ไขลำดับได้ตามต้องการ</span>' : '<span class="text-[10px] text-emerald-700">ระบบกำหนดเป็นลำดับล่าสุดอัตโนมัติ สามารถแก้ไขภายหลังได้</span>') + '</label>' +
-      '<label class="flex items-center gap-2 text-sm"><input id="srCatalogActive" type="checkbox" ' + (item.active ? 'checked' : '') + '> เปิดใช้งานในรายการ Dropdown</label>' +
-      '</div>',
+
+      '<label class="block text-xs font-semibold text-slate-700">หมวดหมู่ <span class="text-rose-600">*</span>' +
+        '<select id="srCatalogCategory" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">' +
+          categoryOptions +
+        '</select>' +
+        '<span class="block mt-1 text-[10px] text-slate-500">เลือกหมวดหมู่ที่ตรงกับเนื้อหาหลักสูตร</span>' +
+      '</label>' +
+
+      '<label class="block text-xs font-semibold text-slate-700">รายละเอียดหลักสูตร' +
+        '<textarea id="srCatalogDescription" rows="3" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="คำอธิบายสั้น ๆ"></textarea>' +
+      '</label>' +
+
+      '<label class="block text-xs font-semibold text-slate-700">กลุ่มเป้าหมายเบื้องต้น' +
+        '<select id="srCatalogTarget" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">' +
+          targetOptions +
+        '</select>' +
+      '</label>' +
+      '<div id="srCatalogTargetOtherWrap" class="' + (targetIsStandard ? 'hidden' : '') + '">' +
+        '<label class="block text-xs font-semibold text-slate-700">โปรดระบุกลุ่มเป้าหมายอื่น ๆ' +
+          '<input id="srCatalogTargetOther" type="text" value="' + escapeHtml(targetIsStandard ? '' : currentTarget) + '" ' +
+            'class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="ระบุกลุ่มเป้าหมาย">' +
+        '</label>' +
+      '</div>' +
+
+      '<div class="rounded-xl border border-cyan-100 bg-cyan-50 p-3">' +
+        '<p class="text-xs font-semibold text-cyan-900">ลำดับการแสดงผล</p>' +
+        '<p class="text-sm text-cyan-800 mt-1">' +
+          (item.id
+            ? 'หลักสูตรนี้คงลำดับเดิม คือ ' + assignedSortOrder
+            : 'ระบบกำหนดลำดับถัดไปให้อัตโนมัติ คือ ' + assignedSortOrder) +
+        '</p>' +
+        '<p class="text-[11px] text-cyan-700 mt-1">ไม่ต้องกรอกลำดับด้วยตนเอง</p>' +
+      '</div>' +
+
+      '<label class="flex items-center gap-2 text-sm">' +
+        '<input id="srCatalogActive" type="checkbox" ' + (item.active !== false ? 'checked' : '') + '> ' +
+        'เปิดใช้งานในรายการ Dropdown' +
+      '</label>' +
+    '</div>',
     didOpen: () => {
       document.getElementById('srCatalogName').value = item.name || '';
       document.getElementById('srCatalogDescription').value = item.description || '';
       document.getElementById('srCatalogActive').checked = item.active !== false;
-      const categorySelect = document.getElementById('srCatalogCategory');
+
       const targetSelect = document.getElementById('srCatalogTarget');
-      const categoryCustom = document.getElementById('srCatalogCategoryCustom');
-      const targetCustom = document.getElementById('srCatalogTargetCustom');
-      const toggleCustom = (select, input) => input.classList.toggle('hidden', select.value !== '__custom__');
-      categorySelect.addEventListener('change', () => toggleCustom(categorySelect, categoryCustom));
-      targetSelect.addEventListener('change', () => toggleCustom(targetSelect, targetCustom));
+      const targetOtherWrap = document.getElementById('srCatalogTargetOtherWrap');
+      targetSelect.addEventListener('change', () => {
+        targetOtherWrap.classList.toggle('hidden', targetSelect.value !== '__other__');
+      });
     },
     showCancelButton: true,
     confirmButtonText: 'บันทึกหลักสูตร',
     cancelButtonText: 'ยกเลิก',
     preConfirm: () => {
       const name = document.getElementById('srCatalogName').value.trim();
-      const categorySelect = document.getElementById('srCatalogCategory').value;
-      const targetSelect = document.getElementById('srCatalogTarget').value;
-      const category = categorySelect === '__custom__' ? document.getElementById('srCatalogCategoryCustom').value.trim() : categorySelect;
-      const target = targetSelect === '__custom__' ? document.getElementById('srCatalogTargetCustom').value.trim() : targetSelect;
-      if (!name) return Swal.showValidationMessage('กรุณาระบุชื่อหลักสูตร'), false;
-      if (categorySelect === '__custom__' && !category) return Swal.showValidationMessage('กรุณาระบุหมวดหมู่ใหม่'), false;
-      if (targetSelect === '__custom__' && !target) return Swal.showValidationMessage('กรุณาระบุกลุ่มเป้าหมายใหม่'), false;
+      const category = document.getElementById('srCatalogCategory').value;
+      const targetChoice = document.getElementById('srCatalogTarget').value;
+      const targetOther = document.getElementById('srCatalogTargetOther').value.trim();
+      const target = targetChoice === '__other__' ? targetOther : SCHOOL_CATALOG_DEFAULT_TARGET;
+
+      if (!name) {
+        Swal.showValidationMessage('กรุณาระบุชื่อหลักสูตร');
+        return false;
+      }
+      if (!category) {
+        Swal.showValidationMessage('กรุณาเลือกหมวดหมู่หลักสูตร');
+        return false;
+      }
+      if (targetChoice === '__other__' && !targetOther) {
+        Swal.showValidationMessage('กรุณาระบุกลุ่มเป้าหมายอื่น ๆ');
+        return false;
+      }
+
       return {
         id: item.id || '',
         name,
         category,
         description: document.getElementById('srCatalogDescription').value.trim(),
         target,
-        sortOrder: item.id ? Number(document.getElementById('srCatalogSort').value || nextSortOrder) : nextSortOrder,
+        sortOrder: assignedSortOrder,
         active: document.getElementById('srCatalogActive').checked
       };
     }
@@ -2349,21 +2445,37 @@ async function editSchoolCatalogItem(encoded) {
 
   try {
     const response = await adminApi(Object.assign({ action: 'catalogSave' }, result.value));
-    if (!response || !response.success) throw new Error(response?.message || 'บันทึกรายการหลักสูตรไม่สำเร็จ');
+    if (!response || !response.success) {
+      throw new Error(response?.message || 'บันทึกรายการหลักสูตรไม่สำเร็จ');
+    }
 
     const savedItem = Object.assign({}, result.value, { id: response.id || result.value.id });
     const existingIndex = schoolCatalogAdminCache.findIndex(x => x.id === savedItem.id);
     if (existingIndex >= 0) schoolCatalogAdminCache[existingIndex] = savedItem;
     else schoolCatalogAdminCache.push(savedItem);
-    schoolCatalogAdminCache.sort((a, b) => (Number(a.sortOrder) || 9999) - (Number(b.sortOrder) || 9999));
+
+    schoolCatalogAdminCache.sort((a, b) =>
+      (Number(a.sortOrder) || 9999) - (Number(b.sortOrder) || 9999)
+    );
     schoolCatalogAdminCacheLoaded = true;
     schoolRequestCatalogCache = null;
-    await Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 800, showConfirmButton: false });
+
+    await Swal.fire({
+      icon: 'success',
+      title: 'บันทึกแล้ว',
+      timer: 800,
+      showConfirmButton: false
+    });
     await openCatalogAdmin(true);
   } catch (error) {
-    Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message || 'กรุณาลองใหม่' });
+    Swal.fire({
+      icon: 'error',
+      title: 'บันทึกไม่สำเร็จ',
+      text: error.message || 'กรุณาลองใหม่'
+    });
   }
 }
+
     async function adminApi(payload){
       if(payload.action!=='login')payload.token=currentAdminPin;
       if(isGasEnvironment())return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).adminAction(payload));
