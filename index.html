@@ -626,6 +626,8 @@
         </button>
       </div>
 
+      <div id="adminRequestFeedback" class="hidden rounded-xl border px-4 py-3 text-sm font-semibold" role="status" aria-live="polite" tabindex="-1"></div>
+
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="portal-kpi">
           <p class="text-[11px] text-slate-500">คำขอจากโรงเรียนทั้งหมด</p>
@@ -2682,6 +2684,19 @@ function filterSchoolRequestsAdmin() {
 let schoolRequestListOpening = false;
 let schoolRequestReviewActive = false;
 
+// Inline feedback deliberately avoids creating a second SweetAlert popup.
+function setAdminRequestFeedback(message, kind = 'success') {
+  const notice = document.getElementById('adminRequestFeedback');
+  if (!notice) return;
+  const tone = kind === 'error' ? 'border-amber-200 bg-amber-50 text-amber-900' :
+    kind === 'info' ? 'border-blue-200 bg-blue-50 text-blue-900' :
+    'border-emerald-200 bg-emerald-50 text-emerald-900';
+  notice.className = 'rounded-xl border px-4 py-3 text-sm font-semibold ' + tone;
+  notice.textContent = message || '';
+  notice.classList.toggle('hidden', !message);
+}
+
+
 async function openTrainingRequestsAdmin(useCache = false) {
   if (schoolRequestListOpening || schoolRequestReviewActive || (Swal.isVisible() && document.getElementById('schoolRequestsAdminList'))) return;
   if (!currentAdminPin) {
@@ -2690,6 +2705,7 @@ async function openTrainingRequestsAdmin(useCache = false) {
   }
 
   schoolRequestListOpening = true;
+  setAdminRequestFeedback('');
   try {
     let response;
     if (useCache && schoolRequestAdminCacheLoaded) {
@@ -2700,6 +2716,7 @@ async function openTrainingRequestsAdmin(useCache = false) {
       schoolRequestAdminCache = response.requests || [];
       schoolRequestAdminCacheLoaded = true;
     }
+    if (!currentAdminPin || activePortalView !== 'admin') return;
     if (!response || !response.success) throw new Error(response?.message || 'โหลดคำขอไม่สำเร็จ');
 
     schoolRequestAdminCache = response.requests || [];
@@ -2732,6 +2749,7 @@ async function openTrainingRequestsAdmin(useCache = false) {
       width: 1000,
       showConfirmButton: false,
       showCloseButton: true,
+      returnFocus: false,
       didOpen: filterSchoolRequestsAdmin
     });
   } catch (error) {
@@ -2744,8 +2762,6 @@ async function openTrainingRequestsAdmin(useCache = false) {
 async function reviewSchoolTrainingRequest(encoded) {
   if (!currentAdminPin || schoolRequestReviewActive) return;
   schoolRequestReviewActive = true;
-  let returnToList = false;
-  let refreshList = false;
   try {
   const decoded = JSON.parse(decodeURIComponent(encoded));
   const item = schoolRequestAdminCache.find(x => x.requestId === decoded.requestId) || decoded;
@@ -2766,15 +2782,16 @@ async function reviewSchoolTrainingRequest(encoded) {
     showCancelButton: true,
     confirmButtonText: 'บันทึกผลพิจารณา',
     cancelButtonText: 'ยกเลิก',
+    returnFocus: false,
     showLoaderOnConfirm: true,
     allowOutsideClick: () => !Swal.isLoading(),
     allowEscapeKey: () => !Swal.isLoading(),
     preConfirm: () => {
-      if (savePromise) return savePromise;
       if (uncertain) {
         Swal.showValidationMessage('กรุณายกเลิกและเปิดรายการใหม่เพื่อตรวจสอบผลก่อนบันทึกอีกครั้ง');
         return false;
       }
+      if (savePromise) return savePromise;
       const status = document.getElementById('srReviewStatus').value;
       const adminNote = document.getElementById('srReviewNote').value.trim();
       if (status === item.status && adminNote === String(item.adminNote || '').trim()) {
@@ -2790,19 +2807,28 @@ async function reviewSchoolTrainingRequest(encoded) {
         schoolRequestAdminCacheLoaded = false;
         Swal.showValidationMessage(escapeHtml(error.message || 'ไม่สามารถยืนยันผลการบันทึก') + ' — กรุณายกเลิกแล้วเปิดรายการใหม่เพื่อตรวจสอบก่อนบันทึกซ้ำ');
         return false;
-      }).finally(() => { savePromise = null; });
+      }); // Keep the same settled promise until this dialog is closed.
       return savePromise;
     }
   });
 
   if (!result.isConfirmed) {
-    if (uncertain) { returnToList = true; refreshList = true; }
+    if (uncertain) {
+      schoolRequestAdminCacheLoaded = false;
+      setAdminRequestFeedback('ยังไม่สามารถยืนยันผลการบันทึกได้ กรุณาเปิดเมนูคำขอจากโรงเรียนเพื่อตรวจสอบข้อมูลล่าสุดก่อนบันทึกอีกครั้ง', 'error');
+    }
     return;
   }
-  returnToList = true;
-  if (result.value?.unchanged) return;
+  if (result.value?.unchanged) {
+    setAdminRequestFeedback('ไม่มีการเปลี่ยนแปลงสถานะหรือหมายเหตุ จึงไม่ได้บันทึกข้อมูลซ้ำ', 'info');
+    return;
+  }
   const saved = result.value;
-  if (!saved?.response?.success) { refreshList = true; return; }
+  if (!saved?.response?.success) {
+    schoolRequestAdminCacheLoaded = false;
+    setAdminRequestFeedback('ยังไม่สามารถยืนยันผลการบันทึกได้ กรุณาเปิดเมนูคำขอจากโรงเรียนเพื่อตรวจสอบข้อมูลล่าสุด', 'error');
+    return;
+  }
   const cachedRequest = schoolRequestAdminCache.find(x => x.requestId === item.requestId);
   if (cachedRequest) {
     cachedRequest.status = saved.status;
@@ -2810,18 +2836,22 @@ async function reviewSchoolTrainingRequest(encoded) {
     cachedRequest.processedAt = new Date().toLocaleString('th-TH');
   }
   schoolRequestAdminCacheLoaded = !!cachedRequest;
-  refreshList = !cachedRequest;
-  // If an earlier dashboard fetch is in progress, refresh again after it finishes.
+  setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน');
+  // Refresh the dashboard independently; never reopen a modal after saving.
   const pendingDashboard = publicTrainingDashboardPromise;
-  if (pendingDashboard) await pendingDashboard.catch(() => null);
-  loadPublicTrainingDashboard(true);
-  await Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'บันทึกผลแล้ว', timer: 900, showConfirmButton: false });
+  Promise.resolve(pendingDashboard).catch(() => null)
+    .then(() => loadPublicTrainingDashboard(true))
+    .catch(error => console.warn('Public training dashboard refresh:', error));
   } catch (error) {
     schoolRequestAdminCacheLoaded = false;
-    await Swal.fire({ icon: 'error', title: 'ไม่สามารถยืนยันผลได้', text: (error.message || 'กรุณาลองใหม่') + ' กรุณาเปิดรายการใหม่เพื่อตรวจสอบ' });
+    setAdminRequestFeedback('ไม่สามารถยืนยันผลได้: ' + (error.message || 'กรุณาลองใหม่') + ' กรุณาเปิดรายการใหม่เพื่อตรวจสอบ', 'error');
   } finally {
     schoolRequestReviewActive = false;
-    if (returnToList && currentAdminPin) await openTrainingRequestsAdmin(!refreshList);
+    // Manual menu click is the only entry point for opening the request list.
+    const notice = document.getElementById('adminRequestFeedback');
+    if (notice && !notice.classList.contains('hidden') && activePortalView === 'admin') {
+      notice.focus({ preventScroll: true });
+    }
   }
 }
 
