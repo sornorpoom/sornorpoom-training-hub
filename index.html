@@ -2661,12 +2661,17 @@ function filterSchoolRequestsAdmin() {
   renderSchoolRequestAdminList(filtered);
 }
 
+let schoolRequestListOpening = false;
+let schoolRequestReviewActive = false;
+
 async function openTrainingRequestsAdmin(useCache = false) {
+  if (schoolRequestListOpening || schoolRequestReviewActive || (Swal.isVisible() && document.getElementById('schoolRequestsAdminList'))) return;
   if (!currentAdminPin) {
     Swal.fire('กรุณาเข้าสู่ระบบผู้ดูแลก่อน');
     return;
   }
 
+  schoolRequestListOpening = true;
   try {
     let response;
     if (useCache && schoolRequestAdminCacheLoaded) {
@@ -2712,12 +2717,22 @@ async function openTrainingRequestsAdmin(useCache = false) {
       didOpen: filterSchoolRequestsAdmin
     });
   } catch (error) {
-    Swal.fire({ icon: 'error', title: 'ไม่สามารถโหลดคำขอได้', text: error.message || 'กรุณาลองใหม่' });
+    await Swal.fire({ icon: 'error', title: 'ไม่สามารถโหลดคำขอได้', text: error.message || 'กรุณาลองใหม่' });
+  } finally {
+    schoolRequestListOpening = false;
   }
 }
 
 async function reviewSchoolTrainingRequest(encoded) {
-  const item = JSON.parse(decodeURIComponent(encoded));
+  if (!currentAdminPin || schoolRequestReviewActive) return;
+  schoolRequestReviewActive = true;
+  let returnToList = false;
+  let refreshList = false;
+  try {
+  const decoded = JSON.parse(decodeURIComponent(encoded));
+  const item = schoolRequestAdminCache.find(x => x.requestId === decoded.requestId) || decoded;
+  let savePromise = null;
+  let uncertain = false;
   const statuses = ['รอตรวจสอบ', 'อยู่ระหว่างพิจารณา', 'อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'];
   const options = statuses.map(status =>
     '<option value="' + escapeHtml(status) + '" ' + (item.status === status ? 'selected' : '') + '>' + escapeHtml(status) + '</option>'
@@ -2733,35 +2748,62 @@ async function reviewSchoolTrainingRequest(encoded) {
     showCancelButton: true,
     confirmButtonText: 'บันทึกผลพิจารณา',
     cancelButtonText: 'ยกเลิก',
-    preConfirm: () => ({
-      status: document.getElementById('srReviewStatus').value,
-      adminNote: document.getElementById('srReviewNote').value
-    })
+    showLoaderOnConfirm: true,
+    allowOutsideClick: () => !Swal.isLoading(),
+    allowEscapeKey: () => !Swal.isLoading(),
+    preConfirm: () => {
+      if (savePromise) return savePromise;
+      if (uncertain) {
+        Swal.showValidationMessage('กรุณายกเลิกและเปิดรายการใหม่เพื่อตรวจสอบผลก่อนบันทึกอีกครั้ง');
+        return false;
+      }
+      const status = document.getElementById('srReviewStatus').value;
+      const adminNote = document.getElementById('srReviewNote').value.trim();
+      if (status === item.status && adminNote === String(item.adminNote || '').trim()) {
+        return { unchanged: true };
+      }
+      // One mutation per confirmation, even if a second click/Enter reaches preConfirm.
+      savePromise = Promise.resolve().then(async () => {
+        const response = await adminApi({ action: 'requestUpdate', requestId: item.requestId, status, adminNote });
+        if (!response || !response.success) throw new Error(response?.message || 'บันทึกสถานะไม่สำเร็จ');
+        return { status, adminNote, response };
+      }).catch(error => {
+        uncertain = true;
+        schoolRequestAdminCacheLoaded = false;
+        Swal.showValidationMessage(escapeHtml(error.message || 'ไม่สามารถยืนยันผลการบันทึก') + ' — กรุณายกเลิกแล้วเปิดรายการใหม่เพื่อตรวจสอบก่อนบันทึกซ้ำ');
+        return false;
+      }).finally(() => { savePromise = null; });
+      return savePromise;
+    }
   });
 
-  if (!result.isConfirmed) return;
-
-  try {
-    const response = await adminApi({
-      action: 'requestUpdate',
-      requestId: item.requestId,
-      status: result.value.status,
-      adminNote: result.value.adminNote
-    });
-    if (!response || !response.success) throw new Error(response?.message || 'บันทึกสถานะไม่สำเร็จ');
-
-    const cachedRequest = schoolRequestAdminCache.find(x => x.requestId === item.requestId);
-    if (cachedRequest) {
-      cachedRequest.status = result.value.status;
-      cachedRequest.adminNote = result.value.adminNote;
-      cachedRequest.processedAt = new Date().toLocaleString('th-TH');
-    }
-    schoolRequestAdminCacheLoaded = true;
-    loadPublicTrainingDashboard(true);
-    await Swal.fire({ icon: 'success', title: 'บันทึกผลแล้ว', text: response.message, timer: 900, showConfirmButton: false });
-    await openTrainingRequestsAdmin(true);
+  if (!result.isConfirmed) {
+    if (uncertain) { returnToList = true; refreshList = true; }
+    return;
+  }
+  returnToList = true;
+  if (result.value?.unchanged) return;
+  const saved = result.value;
+  if (!saved?.response?.success) { refreshList = true; return; }
+  const cachedRequest = schoolRequestAdminCache.find(x => x.requestId === item.requestId);
+  if (cachedRequest) {
+    cachedRequest.status = saved.status;
+    cachedRequest.adminNote = saved.adminNote;
+    cachedRequest.processedAt = new Date().toLocaleString('th-TH');
+  }
+  schoolRequestAdminCacheLoaded = !!cachedRequest;
+  refreshList = !cachedRequest;
+  // If an earlier dashboard fetch is in progress, refresh again after it finishes.
+  const pendingDashboard = publicTrainingDashboardPromise;
+  if (pendingDashboard) await pendingDashboard.catch(() => null);
+  loadPublicTrainingDashboard(true);
+  await Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'บันทึกผลแล้ว', timer: 900, showConfirmButton: false });
   } catch (error) {
-    Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message || 'กรุณาลองใหม่' });
+    schoolRequestAdminCacheLoaded = false;
+    await Swal.fire({ icon: 'error', title: 'ไม่สามารถยืนยันผลได้', text: (error.message || 'กรุณาลองใหม่') + ' กรุณาเปิดรายการใหม่เพื่อตรวจสอบ' });
+  } finally {
+    schoolRequestReviewActive = false;
+    if (returnToList && currentAdminPin) await openTrainingRequestsAdmin(!refreshList);
   }
 }
 
