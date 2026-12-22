@@ -2468,28 +2468,23 @@ async function loadPublicTrainingDashboard(force = false) {
 // ---------------------------------------------------------------------------
 async function openTrainingRequestForm() {
   try {
-    // Curated request topics are independent of historical course registry IDs.
-    // Submit through the existing custom-course API path to preserve the backend contract.
-    const suggestedCourses = Object.freeze([
-      "การพัฒนา Web App เพื่อการศึกษาและการจัดเก็บข้อมูลสารสนเทศในชั้นเรียน",
-      "การออกแบบชั้นเรียนโดยใช้ผลการประเมินระดับชาติเป็นฐาน",
-      "กลยุทธ์การยกระดับผลการทดสอบระดับชาติด้วยหลักการรู้เขา รู้เรา",
-      "การวิเคราะห์ข้อมูลเพื่อพัฒนาผู้เรียนรายบุคคลและออกแบบกิจกรรมซ่อมเสริม (Beyond the Score)",
-      "การประยุกต์ใช้ Web App เพื่อวิเคราะห์แนวโน้มผลการทดสอบระดับชาติ",
-      "การประยุกต์ใช้ Gemini, NotebookLM และ Web App เพื่อพัฒนาผลการทดสอบระดับชาติ",
-      "การออกแบบกิจกรรมการเรียนรู้โดยใช้บริบทท้องถิ่นและชุมชนเป็นฐาน",
-      "การออกแบบกิจกรรมและการประเมินผลการเรียนรู้โดยใช้ฤดูกาลเป็นฐาน",
-      "การออกแบบกิจกรรมการเรียนรู้สำหรับเด็กปฐมวัยโดยใช้บริบทและวัฒนธรรมท้องถิ่นเป็นฐาน",
-      "การออกแบบนวัตกรรมการเรียนรู้และการพัฒนานวัตกรรมสำหรับโรงเรียนขนาดเล็ก",
-      "การวิจัยในชั้นเรียนและการวิเคราะห์ข้อมูลด้วยโปรแกรม Jamovi",
-      "การวิพากษ์และพัฒนาคุณภาพงานวิจัยในชั้นเรียนระดับประถมศึกษาและมัธยมศึกษา",
-      "การพัฒนาทักษะการอ่านโดยใช้ข้อมูลเป็นฐาน (Data-Driven)",
-      "การออกแบบการวัดและประเมินผลฐานสมรรถนะ",
-      "การพัฒนาทักษะการคิดเชิงออกแบบ (Design Thinking) ด้วยเทคโนโลยี Web App"
-]);
-    const courseOptions = '<option value="">เลือกหลักสูตรที่ต้องการอบรม</option>' +
-      suggestedCourses.map((name, i) => '<option value="suggested_' + i + '">' + escapeHtml(name) + '</option>').join('') +
-      '<option value="__other__">อื่น ๆ โปรดระบุชื่อหลักสูตรที่ต้องการพัฒนา</option>';
+    // Course Catalog in Google Sheets is the single source of truth.
+    // These eight names are an immediate-use fallback only when the catalog API is unavailable.
+    const fallbackCourses = Object.freeze([
+      "Beyond the Score: เจาะลึกผลประเมินระดับชาติ (RT, NT, O-NET, B-NET, N-NET) สู่แผนซ่อมเสริมรายบุคคล",
+      "การประยุกต์ใช้ AI (Gemini / NotebookLM) และ Web App วิเคราะห์แนวโน้มผลทดสอบระดับชาติ",
+      "การออกแบบกิจกรรมการเรียนรู้เชิงรุกฐานบริบทพื้นถิ่นและฤดูกาล (Local & Seasonal-Based Learning)",
+      "การออกแบบการวัดและประเมินผลฐานสมรรถนะและสถานการณ์จริง (Competency & Authentic Assessment)",
+      "การทำวิจัยในชั้นเรียนยุคใหม่และการวิเคราะห์ข้อมูลด้วยโปรแกรมสำเร็จรูป (Jamovi)",
+      "การออกแบบนวัตกรรมการจัดการเรียนรู้และนวัตกรรมบริหารจัดการสำหรับโรงเรียนขนาดเล็ก",
+      "การพัฒนาระบบสารสนเทศในชั้นเรียนและการจัดการศึกษาด้วย Web App",
+      "การพัฒนาทักษะผู้เรียน (การอ่านและ Design Thinking) ขับเคลื่อนด้วยข้อมูลและเทคโนโลยี (Data-Driven & Web App)"
+    ]);
+    const buildFallbackCourseOptions = () =>
+      '<option value="">เลือกหลักสูตรที่ต้องการอบรม</option>' +
+      fallbackCourses.map((name, i) => '<option value="fallback_' + i + '" data-course-name="' + escapeHtml(name) + '">' + (i + 1) + '. ' + escapeHtml(name) + '</option>').join('') +
+      '<option value="__other__">9. อื่นๆ โปรดระบุ</option>';
+    const courseOptions = buildFallbackCourseOptions();
 
     const html =
       '<div class="text-left space-y-4 max-h-[68vh] overflow-y-auto pr-1">' +
@@ -2589,17 +2584,75 @@ async function openTrainingRequestForm() {
       didOpen: (popup) => {
         const course = popup.querySelector('#srCourseId');
         const otherWrap = popup.querySelector('#srOtherCourseWrap');
+        const otherInput = popup.querySelector('#srOtherCourseName');
+        const catalogStatus = popup.querySelector('#srCatalogStatus');
+        const catalogRetry = popup.querySelector('#srCatalogRetry');
         const type = popup.querySelector('#srTrainingType');
         const placeWrap = popup.querySelector('#srPlaceWrap');
         const place = popup.querySelector('#srPreferredPlace');
 
-        course.addEventListener('change', () => {
+        const syncOtherCourseField = () => {
           const isOther = course.value === '__other__';
           otherWrap.classList.toggle('hidden', !isOther);
-          const otherInput = popup.querySelector('#srOtherCourseName');
           otherInput.required = isOther;
           if (isOther) otherInput.focus();
-        });
+          else otherInput.value = '';
+        };
+        course.addEventListener('change', syncOtherCourseField);
+
+        const loadCatalogIntoDropdown = async (force = false) => {
+          catalogRetry.classList.add('hidden');
+          catalogRetry.disabled = true;
+          catalogStatus.textContent = 'กำลังตรวจสอบรายการหลักสูตรจาก Google Sheets…';
+          catalogStatus.classList.remove('hidden');
+          try {
+            const result = await schoolRequestGetCatalog(force);
+            const courses = (Array.isArray(result.courses) ? result.courses : [])
+              .filter(item => item && String(item.id || '').trim() && String(item.name || '').trim() && item.active !== false);
+            const currentValue = course.value;
+            const currentOption = course.selectedOptions && course.selectedOptions[0] ? course.selectedOptions[0] : null;
+            const currentLabel = currentOption
+              ? String(currentOption.dataset.courseName || currentOption.textContent.replace(/^\d+\.\s*/, '')).trim() : '';
+            const wasFallback = /^fallback_\d+$/.test(currentValue);
+            const matchingCourse = currentLabel
+              ? courses.find(item => String(item.name).trim() === currentLabel)
+              : null;
+
+            const options = '<option value="">เลือกหลักสูตรที่ต้องการอบรม</option>' +
+              courses.map((item, index) => '<option value="' + escapeHtml(item.id) + '" data-course-name="' + escapeHtml(item.name) + '">' + (index + 1) + '. ' + escapeHtml(item.name) + '</option>').join('') +
+              (courses.length ? '' : '<option value="" disabled>ยังไม่มีหลักสูตรที่เปิดใช้งานใน Course Catalog</option>') +
+              '<option value="__other__">' + (courses.length + 1) + '. อื่นๆ โปรดระบุ</option>';
+            course.innerHTML = options;
+
+            if (currentValue === '__other__') {
+              course.value = '__other__';
+            } else if (matchingCourse) {
+              course.value = matchingCourse.id;
+            } else if (wasFallback && currentLabel) {
+              // If the fallback item is not yet in the Sheet, preserve the school's text as a custom course.
+              course.value = '__other__';
+              otherInput.value = currentLabel;
+            } else {
+              course.value = '';
+            }
+            syncOtherCourseField();
+            catalogStatus.textContent = courses.length
+              ? 'โหลดหลักสูตรจาก Course Catalog แล้ว ' + courses.length + ' รายการ'
+              : 'Course Catalog ยังไม่มีหลักสูตรที่เปิดใช้งาน สามารถเลือก “อื่น ๆ โปรดระบุ” ได้';
+            catalogRetry.classList.add('hidden');
+          } catch (error) {
+            // Keep the eight static fallback choices so the form remains usable without the API.
+            catalogStatus.textContent = 'เชื่อมต่อ Course Catalog ไม่สำเร็จ ขณะนี้แสดงรายการสำรอง 8 หลักสูตร';
+            catalogRetry.classList.remove('hidden');
+            console.warn('School request catalog:', error);
+          } finally {
+            catalogRetry.disabled = false;
+          }
+        };
+
+        catalogRetry.addEventListener('click', () => loadCatalogIntoDropdown(true));
+        // Do not wait for this request: the form and fallback options are already available.
+        loadCatalogIntoDropdown(false);
 
         const updatePlace = () => {
           const online = type.value === 'online';
@@ -2613,9 +2666,16 @@ async function openTrainingRequestForm() {
       preConfirm: () => {
         const val = id => (document.getElementById(id)?.value || '').trim();
         const courseId = val('srCourseId');
-        const suggestedMatch = /^suggested_(\d+)$/.exec(courseId);
-        const chosenName = courseId === '__other__' ? val('srOtherCourseName') :
-          (suggestedMatch ? suggestedCourses[Number(suggestedMatch[1])] : '');
+        const fallbackMatch = /^fallback_(\d+)$/.exec(courseId);
+        const selectedCourseOption = document.getElementById('srCourseId')?.selectedOptions?.[0];
+        const isCustomCourse = courseId === '__other__' || !!fallbackMatch;
+        const chosenName = courseId === '__other__'
+          ? val('srOtherCourseName')
+          : (fallbackMatch
+            ? (fallbackCourses[Number(fallbackMatch[1])] || '')
+            : (selectedCourseOption ? String(selectedCourseOption.dataset.courseName || selectedCourseOption.textContent.replace(/^\d+\.\s*/, '')).trim() : ''));
+        const submitCourseId = isCustomCourse ? '__other__' : courseId;
+        const submitOtherCourseName = isCustomCourse ? chosenName : '';
         const groups = Array.from(document.querySelectorAll('input[name="srTarget"]:checked')).map(el => el.value);
         const otherGroup = val('srTargetOther');
 
@@ -2635,8 +2695,8 @@ async function openTrainingRequestForm() {
           action: 'submitRequest',
           schoolName: val('srSchoolName'),
           district: val('srDistrict'),
-          courseId: '__other__',
-          otherCourseName: chosenName,
+          courseId: submitCourseId,
+          otherCourseName: submitOtherCourseName,
           details: val('srDetails'),
           startDate: val('srStartDate'),
           endDate: val('srEndDate'),
