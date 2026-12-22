@@ -1239,9 +1239,10 @@
       if (title) title.textContent = 'ทะเบียนหลักสูตรการอบรม';
       if (desc) desc.textContent = 'หลักสูตรและข้อมูลการอบรมที่ออกแบบโดย ศน.รัชภูมิ สมสมัย';
       if (back) back.textContent = 'กลับหน้าเลือกบทบาท';
+      // Prioritize the request form's catalog before other public reads.
+      schoolRequestGetCatalog().catch(() => {});
       if (!hasLoadedCourseData) fetchData();
       if (!publicTrainingDashboardLastLoaded) loadPublicTrainingDashboard();
-      schoolRequestGetCatalog().catch(() => {});
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -2223,33 +2224,42 @@ async function schoolRequestGetCatalog(force = false) {
   if (!force && schoolRequestCatalogCache && now - schoolRequestCatalogCacheAt < 60000) {
     return schoolRequestCatalogCache;
   }
-
   if (schoolRequestCatalogPromise) return schoolRequestCatalogPromise;
   const generation = schoolRequestCatalogGeneration;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timeoutId;
+  const timeout = new Promise((resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error('เซิร์ฟเวอร์ตอบกลับช้าเกิน 15 วินาที'));
+      if (controller) controller.abort();
+    }, 15000);
+  });
   const pending = (async () => {
-  let result;
-  if (isGasEnvironment()) {
-    result = await new Promise((resolve, reject) => {
-      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getCourseCatalog();
-    });
-  } else {
+    if (isGasEnvironment()) {
+      return new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getCourseCatalog();
+      });
+    }
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasApiUrl)) {
       throw new Error('URL ของ Google Apps Script ไม่ถูกต้อง');
     }
-    const response = await fetch(gasApiUrl + '?action=getCatalog&t=' + now, { cache: 'no-store' });
-    if (!response.ok) throw new Error('โหลดรายการหลักสูตรไม่สำเร็จ');
-    result = await response.json();
-  }
-  if (generation === schoolRequestCatalogGeneration && result && result.success) {
+    const response = await fetch(gasApiUrl + '?action=getCatalog&t=' + now, {
+      cache: 'no-store', ...(controller ? { signal: controller.signal } : {})
+    });
+    if (!response.ok) throw new Error('โหลดรายการหลักสูตรไม่สำเร็จ (HTTP ' + response.status + ')');
+    return response.json();
+  })();
+  const shared = Promise.race([pending, timeout]).then(result => {
+    clearTimeout(timeoutId);
+    if (generation !== schoolRequestCatalogGeneration) return schoolRequestGetCatalog();
+    if (!result || !result.success || !Array.isArray(result.courses)) {
+      throw new Error(result?.message || 'ข้อมูลรายการหลักสูตรไม่ถูกต้อง');
+    }
     schoolRequestCatalogCache = result;
     schoolRequestCatalogCacheAt = Date.now();
-  }
-  return result;
-  })();
-  const shared = pending.then(result => {
-    if (generation !== schoolRequestCatalogGeneration) return schoolRequestGetCatalog();
     return result;
   }).finally(() => {
+    clearTimeout(timeoutId);
     if (schoolRequestCatalogPromise === shared) schoolRequestCatalogPromise = null;
   });
   schoolRequestCatalogPromise = shared;
@@ -2456,38 +2466,46 @@ async function openTrainingRequestForm() {
       confirmButtonColor: '#047857',
       focusConfirm: false,
       showLoaderOnConfirm: true,
-      didOpen: () => {
-        const course = document.getElementById('srCourseId');
-        const otherWrap = document.getElementById('srOtherCourseWrap');
-        const status = document.getElementById('srCatalogStatus');
-        const retry = document.getElementById('srCatalogRetry');
-        const loadCatalog = async () => {
+      didOpen: (popup) => {
+        const course = popup.querySelector('#srCourseId');
+        const otherWrap = popup.querySelector('#srOtherCourseWrap');
+        const status = popup.querySelector('#srCatalogStatus');
+        const retry = popup.querySelector('#srCatalogRetry');
+        const isCurrentForm = () => course.isConnected && Swal.getPopup() === popup;
+        let catalogLoading = false;
+        const loadCatalog = async (force = false) => {
+          if (catalogLoading || !isCurrentForm()) return;
+          catalogLoading = true;
           catalogReady = false;
           course.disabled = true;
+          course.innerHTML = '<option value="">กำลังโหลดรายการหลักสูตร...</option>';
           Swal.disableConfirmButton();
           status.textContent = 'กำลังโหลดรายการหลักสูตร... สามารถกรอกข้อมูลส่วนอื่นได้';
           retry.classList.add('hidden');
+          retry.disabled = true;
           try {
-            const data = await schoolRequestGetCatalog();
-            if (!data || !data.success) throw new Error(data?.message || 'โหลดรายการหลักสูตรไม่สำเร็จ');
-            if (!course.isConnected || document.getElementById('srCourseId') !== course) return;
-            course.innerHTML = makeCourseOptions(data.courses || []);
+            const data = await schoolRequestGetCatalog(force);
+            if (!isCurrentForm()) return;
+            course.innerHTML = makeCourseOptions(data.courses);
             course.disabled = false;
             catalogReady = true;
             status.textContent = '';
             Swal.enableConfirmButton();
           } catch (error) {
-            if (!course.isConnected || document.getElementById('srCourseId') !== course) return;
+            if (!isCurrentForm()) return;
             course.innerHTML = '<option value="">โหลดรายการหลักสูตรไม่สำเร็จ</option>';
-            status.textContent = 'ไม่สามารถโหลดรายการหลักสูตรได้ กรุณาลองอีกครั้ง';
+            status.textContent = (error?.message || 'ไม่สามารถโหลดรายการหลักสูตรได้') + ' กรุณากดลองโหลดอีกครั้ง';
             retry.classList.remove('hidden');
+          } finally {
+            catalogLoading = false;
+            if (isCurrentForm()) retry.disabled = false;
           }
         };
-        retry.addEventListener('click', loadCatalog);
+        retry.addEventListener('click', () => loadCatalog(true));
         if (!catalogReady) loadCatalog();
-        const type = document.getElementById('srTrainingType');
-        const placeWrap = document.getElementById('srPlaceWrap');
-        const place = document.getElementById('srPreferredPlace');
+        const type = popup.querySelector('#srTrainingType');
+        const placeWrap = popup.querySelector('#srPlaceWrap');
+        const place = popup.querySelector('#srPreferredPlace');
 
         course.addEventListener('change', () => {
           otherWrap.classList.toggle('hidden', course.value !== '__other__');
