@@ -628,7 +628,7 @@
 
       <div id="adminRequestFeedback" class="hidden rounded-xl border px-4 py-3 text-sm font-semibold" role="status" aria-live="polite" tabindex="-1"></div>
 
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         <div class="portal-kpi">
           <p class="text-[11px] text-slate-500">คำขอจากโรงเรียนทั้งหมด</p>
           <p id="adminDashRequests" class="mt-1 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">—</p>
@@ -638,8 +638,12 @@
           <p id="adminDashWaiting" class="mt-1 text-2xl sm:text-3xl font-bold text-amber-700 tabular-nums">—</p>
         </div>
         <div class="portal-kpi">
-          <p class="text-[11px] text-blue-700">อยู่ระหว่างพิจารณา</p>
+          <p class="text-[11px] text-blue-700">อยู่ระหว่างการพิจารณา</p>
           <p id="adminDashReviewing" class="mt-1 text-2xl sm:text-3xl font-bold text-blue-700 tabular-nums">—</p>
+        </div>
+        <div class="portal-kpi">
+          <p class="text-[11px] text-teal-700">พิจารณาแล้ว</p>
+          <p id="adminDashReviewed" class="mt-1 text-2xl sm:text-3xl font-bold text-teal-700 tabular-nums">—</p>
         </div>
         <div class="portal-kpi">
           <p class="text-[11px] text-emerald-700">หลักสูตรในทะเบียน</p>
@@ -655,6 +659,7 @@
         <span class="hidden sm:inline-flex text-[11px] text-slate-400">TRAINING MANAGEMENT</span>
       </div>
 
+      <p id="adminMenuLoading" class="hidden rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800" role="status" aria-live="polite"></p>
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
         <button type="button" onclick="openTrainingRequestsAdmin()" class="portal-menu-card">
           <span class="portal-menu-icon bg-violet-50 text-violet-700"><i class="fa-solid fa-inbox"></i></span>
@@ -1270,9 +1275,10 @@
       portalShow('adminStatusBar', true);
       portalShow('mainAppContent', false);
       portalShow('mainPortalNav', false);
-      if (!hasLoadedCourseData) await fetchData();
-      if (!publicTrainingDashboardLastLoaded) loadPublicTrainingDashboard();
       updateAdminWorkspaceStats();
+      if (!hasLoadedCourseData) fetchData(true);
+      if (!publicTrainingDashboardLastLoaded) loadPublicTrainingDashboard();
+      prefetchAdminWorkspace();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -1314,8 +1320,10 @@
       if (button) button.disabled = true;
       icon?.classList.add('fa-spin');
       try {
-        await Promise.all([fetchData(), loadPublicTrainingDashboard(true)]);
+        clearAdminListMemory();
+        const results = await Promise.allSettled([fetchData(true), loadPublicTrainingDashboard(true), loadAdminList('requestsList', true), loadAdminList('catalogList', true)]);
         updateAdminWorkspaceStats();
+        if (results.some((r,i) => r.status === 'rejected' || !r.value || (i !== 1 && !r.value.success))) throw new Error('ข้อมูลบางส่วนยังอัปเดตไม่สำเร็จ กรุณาลองใหม่');
         Swal.fire({ icon: 'success', title: 'อัปเดตข้อมูลแล้ว', timer: 1000, showConfirmButton: false });
       } catch (error) {
         Swal.fire({ icon: 'error', title: 'รีเฟรชไม่สำเร็จ', text: error.message || 'กรุณาลองใหม่' });
@@ -1326,12 +1334,16 @@
     }
 
     function updateAdminWorkspaceStats() {
-      const requests = Array.isArray(publicTrainingDashboardCache) ? publicTrainingDashboardCache : [];
-      const setText = (id, value) => { const el = portalElement(id); if (el) el.textContent = Number(value || 0).toLocaleString('th-TH'); };
-      setText('adminDashRequests', requests.length);
-      setText('adminDashWaiting', requests.filter(x => String(x.status || 'รอตรวจสอบ') === 'รอตรวจสอบ').length);
-      setText('adminDashReviewing', requests.filter(x => String(x.status || '') === 'อยู่ระหว่างพิจารณา').length);
-      setText('adminDashCourses', Array.isArray(allCoursesData) ? allCoursesData.length : 0);
+      const requests = currentAdminPin && schoolRequestAdminCacheLoaded && adminListIsFresh('requestsList') ? schoolRequestAdminCache : publicTrainingDashboardCache;
+      const ready = (currentAdminPin && schoolRequestAdminCacheLoaded) || !!publicTrainingDashboardLastLoaded;
+      const rows = Array.isArray(requests) ? requests : [];
+      const setText = (id, value) => { const el = portalElement(id); if (el) el.textContent = value == null ? '—' : Number(value).toLocaleString('th-TH'); };
+      const count = statuses => ready ? rows.filter(x => statuses.includes(String(x.status || 'รอตรวจสอบ'))).length : null;
+      setText('adminDashRequests', ready ? rows.length : null);
+      setText('adminDashWaiting', count(['รอตรวจสอบ']));
+      setText('adminDashReviewing', count(['อยู่ระหว่างพิจารณา']));
+      setText('adminDashReviewed', count(['อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก']));
+      setText('adminDashCourses', hasLoadedCourseData && Array.isArray(allCoursesData) ? allCoursesData.length : null);
     }
 
     function toggleRegistrationOption(enable) {
@@ -1655,7 +1667,7 @@
 
     let courseDataRequestPromise = null;
     let hasLoadedCourseData = false;
-    async function fetchData() {
+    async function fetchData(silent = false) {
       if (courseDataRequestPromise) return courseDataRequestPromise;
       const loading = document.getElementById('loading');
       if (!hasLoadedCourseData && loading) loading.classList.remove('hidden');
@@ -1665,10 +1677,10 @@
             ? await new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getTrainingPortalData())
             : await (await fetch(gasApiUrl + '?action=getData&t=' + Date.now(), { cache: 'no-store' })).json();
           if (res && res.success) hasLoadedCourseData = true;
-          renderData(res);
+          if (!silent || res?.success) renderData(res);
           return res;
         } catch (e) {
-          renderData({ success: false, message: 'เชื่อมต่อ API ไม่สำเร็จ กรุณาตรวจสอบ Deployment' });
+          if (!silent) renderData({ success: false, message: 'เชื่อมต่อ API ไม่สำเร็จ กรุณาตรวจสอบ Deployment' });
           return null;
         } finally {
           if (loading) loading.classList.add('hidden');
@@ -2173,6 +2185,79 @@ let schoolRequestAdminCache = [];
 let schoolRequestAdminCacheLoaded = false;
 let schoolCatalogAdminCache = [];
 let schoolCatalogAdminCacheLoaded = false;
+let adminListEpoch = 0;
+let adminListCacheAt = { requestsList: 0, catalogList: 0 };
+let adminListPending = {};
+let adminMenuNavigation = 0;
+let schoolCatalogListOpening = false;
+function clearAdminListMemory() {
+  adminListEpoch++;
+  adminListCacheAt = { requestsList: 0, catalogList: 0 };
+  adminListPending = {};
+  schoolRequestAdminCache = [];
+  schoolRequestAdminCacheLoaded = false;
+  schoolCatalogAdminCache = [];
+  schoolCatalogAdminCacheLoaded = false;
+  adminMenuNavigation++;
+  setAdminMenuLoading('');
+}
+function setAdminMenuLoading(message) {
+  const el = document.getElementById('adminMenuLoading');
+  if (!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('hidden', !message);
+}
+function adminListIsFresh(action) {
+  const loaded = action === 'requestsList' ? schoolRequestAdminCacheLoaded : schoolCatalogAdminCacheLoaded;
+  const ttl = action === 'requestsList' ? 12000 : 30000;
+  return loaded && Date.now() - adminListCacheAt[action] < ttl;
+}
+function loadAdminList(action, force = false) {
+  if (!currentAdminPin || !['requestsList', 'catalogList'].includes(action)) return Promise.reject(new Error('กรุณาเข้าสู่ระบบผู้ดูแลก่อน'));
+  const key = action === 'requestsList' ? 'requests' : 'courses';
+  if (!force && adminListIsFresh(action)) return Promise.resolve({success:true, [key]: action === 'requestsList' ? schoolRequestAdminCache : schoolCatalogAdminCache});
+  if (adminListPending[action]) return adminListPending[action];
+  const token = currentAdminPin;
+  const epoch = adminListEpoch;
+  const task = Promise.resolve().then(() => {
+    if (token !== currentAdminPin || epoch !== adminListEpoch) throw new Error('เซสชันเปลี่ยนแปลง กรุณาเปิดเมนูใหม่');
+    return adminApi({action});
+  }).then(result => {
+    if (token !== currentAdminPin || epoch !== adminListEpoch) throw new Error('เซสชันเปลี่ยนแปลง กรุณาเปิดเมนูใหม่');
+    if (!result?.success || !Array.isArray(result[key])) throw new Error(result?.message || 'โหลดข้อมูลไม่สำเร็จ');
+    if (action === 'requestsList') {
+      schoolRequestAdminCache = result.requests;
+      schoolRequestAdminCacheLoaded = true;
+      adminListCacheAt[action] = Date.now();
+      updateAdminWorkspaceStats();
+    } else {
+      schoolCatalogAdminCache = result.courses;
+      schoolCatalogAdminCacheLoaded = true;
+      adminListCacheAt[action] = Date.now();
+    }
+    return result;
+  }).finally(() => {
+    if (adminListPending[action] === task) delete adminListPending[action];
+  });
+  adminListPending[action] = task;
+  return task;
+}
+function prefetchAdminWorkspace() {
+  const token = currentAdminPin;
+  const epoch = adminListEpoch;
+  if (!token) return;
+  loadAdminList('requestsList').catch(error => {
+    if (token === currentAdminPin && epoch === adminListEpoch) console.warn('Admin request prefetch:', error);
+  }).then(() => {
+    if (token === currentAdminPin && epoch === adminListEpoch && activePortalView === 'admin') {
+      return loadAdminList('catalogList').catch(error => console.warn('Admin catalog prefetch:', error));
+    }
+  });
+}
+// Ignore a delayed response when a different admin menu has been selected.
+function isCurrentAdminMenu(nav, token) {
+  return !!token && token === currentAdminPin && nav === adminMenuNavigation && activePortalView === 'admin';
+}
 let schoolRequestCatalogCache = null;
 let schoolRequestCatalogCacheAt = 0;
 let schoolRequestCatalogPromise = null;
@@ -2449,7 +2534,7 @@ async function openTrainingRequestForm() {
             schoolRequestField('ชื่อ-นามสกุลผู้ประสานงาน', 'srCoordinatorName', 'text', 'ชื่อและนามสกุล', true) +
             schoolRequestField('ตำแหน่ง', 'srCoordinatorPosition', 'text', 'ตำแหน่ง', false) +
             schoolRequestField('หมายเลขโทรศัพท์', 'srCoordinatorPhone', 'tel', 'หมายเลขโทรศัพท์ที่ติดต่อได้', true) +
-            schoolRequestField('อีเมล', 'srCoordinatorEmail', 'email', 'name@example.com', false) +
+            schoolRequestField('อีเมลสำหรับรับผลพิจารณา', 'srCoordinatorEmail', 'email', 'name@example.com', false) +
           '</div>' +
           '<label class="block text-xs font-semibold text-slate-700">ข้อมูลเพิ่มเติม' +
             '<textarea id="srAdditionalNotes" rows="2" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="ข้อเสนอแนะหรือเงื่อนไขเพิ่มเติม (ถ้ามี)"></textarea>' +
@@ -2573,6 +2658,7 @@ async function openTrainingRequestForm() {
         icon: 'success',
         title: 'ส่งความประสงค์เรียบร้อยแล้ว',
         html: '<p class="text-sm">ระบบได้รับข้อมูลของโรงเรียนแล้ว</p>' +
+          (result.value.notificationStatus === 'failed' ? '<p class="mt-2 text-xs text-amber-800">บันทึกคำขอแล้ว แต่การแจ้งเตือนผู้จัดอบรมทางอีเมลไม่สำเร็จ ไม่ต้องส่งคำขอซ้ำ</p>' : '') +
           '<div class="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 p-3">' +
           '<p class="text-xs text-emerald-800">รหัสคำขอของคุณ</p>' +
           '<p class="font-mono font-bold text-lg break-all text-emerald-950">' + escapeHtml(result.value.requestId) + '</p></div>' +
@@ -2697,7 +2783,7 @@ function setAdminRequestFeedback(message, kind = 'success') {
 }
 
 
-async function openTrainingRequestsAdmin(useCache = false) {
+async function openTrainingRequestsAdmin(useCache = true) {
   if (schoolRequestListOpening || schoolRequestReviewActive || (Swal.isVisible() && document.getElementById('schoolRequestsAdminList'))) return;
   if (!currentAdminPin) {
     Swal.fire('กรุณาเข้าสู่ระบบผู้ดูแลก่อน');
@@ -2705,18 +2791,14 @@ async function openTrainingRequestsAdmin(useCache = false) {
   }
 
   schoolRequestListOpening = true;
+  const nav = adminMenuNavigation;
+  const token = currentAdminPin;
   setAdminRequestFeedback('');
+  if (!adminListIsFresh('requestsList') || !useCache) setAdminMenuLoading('กำลังโหลดรายการคำขอจากโรงเรียน…');
   try {
-    let response;
-    if (useCache && schoolRequestAdminCacheLoaded) {
-      response = { success: true, requests: schoolRequestAdminCache };
-    } else {
-      response = await adminApi({ action: 'requestsList' });
-      if (!response || !response.success) throw new Error(response?.message || 'โหลดคำขอไม่สำเร็จ');
-      schoolRequestAdminCache = response.requests || [];
-      schoolRequestAdminCacheLoaded = true;
-    }
-    if (!currentAdminPin || activePortalView !== 'admin') return;
+    const response = await loadAdminList('requestsList', !useCache);
+    if (!isCurrentAdminMenu(nav, token)) return;
+    setAdminMenuLoading('');
     if (!response || !response.success) throw new Error(response?.message || 'โหลดคำขอไม่สำเร็จ');
 
     schoolRequestAdminCache = response.requests || [];
@@ -2753,8 +2835,9 @@ async function openTrainingRequestsAdmin(useCache = false) {
       didOpen: filterSchoolRequestsAdmin
     });
   } catch (error) {
-    await Swal.fire({ icon: 'error', title: 'ไม่สามารถโหลดคำขอได้', text: error.message || 'กรุณาลองใหม่' });
+    if (isCurrentAdminMenu(nav, token)) await Swal.fire({ icon: 'error', title: 'ไม่สามารถโหลดคำขอได้', text: error.message || 'กรุณาลองใหม่' });
   } finally {
+    if (isCurrentAdminMenu(nav, token)) setAdminMenuLoading('');
     schoolRequestListOpening = false;
   }
 }
@@ -2836,7 +2919,11 @@ async function reviewSchoolTrainingRequest(encoded) {
     cachedRequest.processedAt = new Date().toLocaleString('th-TH');
   }
   schoolRequestAdminCacheLoaded = !!cachedRequest;
-  setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน');
+  if (cachedRequest) adminListCacheAt.requestsList = Date.now();
+  updateAdminWorkspaceStats();
+  const mail = saved.response.notificationStatus;
+  const mailText = mail === 'sent' ? ' · ส่งอีเมลแจ้งโรงเรียนแล้ว' : mail === 'failed' ? ' · ส่งอีเมลไม่สำเร็จ กรุณาแจ้งโรงเรียนด้วยตนเอง' : mail === 'missing' ? ' · ไม่มีอีเมลโรงเรียนที่ถูกต้อง กรุณาประสานโดยตรง' : mail === 'not_required' ? ' · ยังไม่ถึงสถานะพิจารณาแล้ว' : '';
+  setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + mailText + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน', ['failed', 'missing'].includes(mail) ? 'error' : 'success');
   // Refresh the dashboard independently; never reopen a modal after saving.
   const pendingDashboard = publicTrainingDashboardPromise;
   Promise.resolve(pendingDashboard).catch(() => null)
@@ -2858,22 +2945,21 @@ async function reviewSchoolTrainingRequest(encoded) {
 // ---------------------------------------------------------------------------
 // หน้าผู้ดูแล: เพิ่ม / แก้ไข / เปิด-ปิดรายการหลักสูตรใน Dropdown
 // ---------------------------------------------------------------------------
-async function openCatalogAdmin(useCache = false) {
+async function openCatalogAdmin(useCache = true) {
+  if (schoolCatalogListOpening) return;
   if (!currentAdminPin) {
     Swal.fire('กรุณาเข้าสู่ระบบผู้ดูแลก่อน');
     return;
   }
 
+  const nav = adminMenuNavigation;
+  const token = currentAdminPin;
+  schoolCatalogListOpening = true;
+  if (!adminListIsFresh('catalogList') || !useCache) setAdminMenuLoading('กำลังโหลดรายการหลักสูตร…');
   try {
-    let response;
-    if (useCache && schoolCatalogAdminCacheLoaded) {
-      response = { success: true, courses: schoolCatalogAdminCache };
-    } else {
-      response = await adminApi({ action: 'catalogList' });
-      if (!response || !response.success) throw new Error(response?.message || 'โหลดรายการหลักสูตรไม่สำเร็จ');
-      schoolCatalogAdminCache = response.courses || [];
-      schoolCatalogAdminCacheLoaded = true;
-    }
+    const response = await loadAdminList('catalogList', !useCache);
+    if (!isCurrentAdminMenu(nav, token)) return;
+    setAdminMenuLoading('');
     if (!response || !response.success) throw new Error(response?.message || 'โหลดรายการหลักสูตรไม่สำเร็จ');
 
     const items = response.courses || [];
@@ -2888,6 +2974,7 @@ async function openCatalogAdmin(useCache = false) {
       '</div>'
     ).join('') : '<p class="text-sm text-slate-500 py-8 text-center">ยังไม่มีรายการหลักสูตร</p>';
 
+    schoolCatalogListOpening = false;
     await Swal.fire({
       title: 'จัดการรายการหลักสูตรสำหรับโรงเรียน',
       html: '<div class="text-left space-y-3">' +
@@ -2902,7 +2989,10 @@ async function openCatalogAdmin(useCache = false) {
       showCloseButton: true
     });
   } catch (error) {
-    Swal.fire({ icon: 'error', title: 'ไม่สามารถโหลดรายการหลักสูตรได้', text: error.message || 'กรุณาลองใหม่' });
+    if (isCurrentAdminMenu(nav, token)) Swal.fire({ icon: 'error', title: 'ไม่สามารถโหลดรายการหลักสูตรได้', text: error.message || 'กรุณาลองใหม่' });
+  } finally {
+    if (isCurrentAdminMenu(nav, token)) setAdminMenuLoading('');
+    schoolCatalogListOpening = false;
   }
 }
 
@@ -3083,6 +3173,7 @@ async function editSchoolCatalogItem(encoded) {
       (Number(a.sortOrder) || 9999) - (Number(b.sortOrder) || 9999)
     );
     schoolCatalogAdminCacheLoaded = true;
+    adminListCacheAt.catalogList = Date.now();
     invalidateSchoolRequestCatalog();
 
     await Swal.fire({
@@ -3107,11 +3198,11 @@ async function editSchoolCatalogItem(encoded) {
       if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gasApiUrl))throw Error('API URL ไม่ถูกต้อง');
       const res=await fetch(gasApiUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});if(!res.ok)throw Error('HTTP '+res.status);return res.json();
     }
-    function logoutUI(){currentAdminPin=null;document.getElementById('adminStatusBar').classList.add('hidden');document.getElementById('adminBtnLabel').innerText='ผู้ดูแลระบบ';filterCourses(true);if(course17){custom17=null;route17();}showPortalLanding();}
+    function logoutUI(){currentAdminPin=null;clearAdminListMemory();document.getElementById('adminStatusBar').classList.add('hidden');document.getElementById('adminBtnLabel').innerText='ผู้ดูแลระบบ';filterCourses(true);if(course17){custom17=null;route17();}showPortalLanding();}
     async function openAdminModal(){
       if(currentAdminPin){try{await adminApi({action:'logout'});}catch(e){}logoutUI();return;}
       const result=await Swal.fire({title:'เข้าสู่ระบบผู้ดูแล',input:'password',showCancelButton:true,confirmButtonText:'เข้าสู่ระบบ',showLoaderOnConfirm:true,preConfirm:async password=>{try{const r=await adminApi({action:'login',password});if(!r.success)throw Error(r.message);return r.token;}catch(e){Swal.showValidationMessage(escapeHtml(e.message));return false;}}});
-      if(result.isConfirmed&&result.value){currentAdminPin=result.value;document.getElementById('adminStatusBar').classList.remove('hidden');document.getElementById('adminBtnLabel').innerText='ออกจากระบบ';if(!hasLoadedCourseData)await fetchData();await showAdminWorkspace();}
+      if(result.isConfirmed&&result.value){clearAdminListMemory();currentAdminPin=result.value;document.getElementById('adminStatusBar').classList.remove('hidden');document.getElementById('adminBtnLabel').innerText='ออกจากระบบ';await showAdminWorkspace();}
     }
     function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
     function safeUrl(v){try{const u=new URL(String(v));return ['http:','https:'].includes(u.protocol)?escapeHtml(u.href):'';}catch(e){return '';}}
@@ -3184,7 +3275,20 @@ async function editSchoolCatalogItem(encoded) {
       document.getElementById('courseModal').classList.remove('hidden');
     }
 
-    function openEditCourseSelector() {
+    async function openEditCourseSelector() {
+      if (!currentAdminPin) return;
+      if (!hasLoadedCourseData) {
+        const nav = adminMenuNavigation;
+        const token = currentAdminPin;
+        setAdminMenuLoading('กำลังโหลดทะเบียนหลักสูตร…');
+        const response = await fetchData(true);
+        if (!isCurrentAdminMenu(nav, token)) return;
+        setAdminMenuLoading('');
+        if (!response?.success) {
+          Swal.fire({ icon:'error', title:'โหลดทะเบียนหลักสูตรไม่สำเร็จ', text:'กรุณาลองใหม่' });
+          return;
+        }
+      }
       if (allCoursesData.length === 0) {
         Swal.fire({ icon: 'info', title: 'ยังไม่มีหลักสูตรในระบบ', text: 'กรุณาบันทึกหลักสูตรใหม่ก่อน' });
         return;
@@ -4766,6 +4870,14 @@ module.exports = QRCode;
 
     window.addEventListener('DOMContentLoaded', () => {
       initTime24Dropdowns();
+      document.getElementById('adminWorkspace')?.addEventListener('click', event => {
+        const menu = event.target.closest('.portal-menu-card');
+        if (!menu) return;
+        const action = menu.getAttribute('onclick') || '';
+        if ((action.includes('openTrainingRequestsAdmin') && schoolRequestListOpening) || (action.includes('openCatalogAdmin') && schoolCatalogListOpening)) return;
+        adminMenuNavigation++;
+        setAdminMenuLoading('');
+      }, true);
       fetchData();
       loadPublicTrainingDashboard();
       setInterval(()=>{if(!document.hidden&&document.getElementById("contentArea")&&!document.getElementById("contentArea").classList.contains("hidden"))renderCurrentPage();},60000);
