@@ -35,7 +35,8 @@ const REQUEST_HEADERS = [
   'Preferred End Date', 'Training Type', 'Target Group', 'Expected Participants',
   'Preferred Place', 'Coordinator Name', 'Coordinator Position',
   'Coordinator Phone', 'Coordinator Email', 'Additional Notes', 'Status',
-  'Admin Note', 'Processed At', 'Linked Course ID'
+  'Admin Note', 'Processed At', 'Linked Course ID',
+  'Alternative Preferred Start Date', 'Alternative Preferred End Date'
 ];
 
 const AUDIT_HEADERS = [
@@ -735,7 +736,13 @@ function submitTrainingRequest(payload) {
       }
 
       const endDate = String(payload.endDate || '').trim();
-      if (endDate && endDate < startDate) return { success: false, message: 'วันสิ้นสุดต้องไม่อยู่ก่อนวันเริ่มต้น' };
+      if (endDate && endDate < startDate) return { success: false, message: 'วันสิ้นสุดของช่วงเวลาหลักต้องไม่อยู่ก่อนวันเริ่มต้น' };
+      const alternativeStartDate = String(payload.alternativeStartDate || '').trim();
+      const alternativeEndDate = String(payload.alternativeEndDate || '').trim();
+      if (alternativeEndDate && !alternativeStartDate) return { success: false, message: 'กรุณาระบุวันที่เริ่มต้นของช่วงเวลาสำรอง' };
+      if (alternativeStartDate && alternativeEndDate && alternativeEndDate < alternativeStartDate) {
+        return { success: false, message: 'วันสิ้นสุดของช่วงเวลาสำรองต้องไม่อยู่ก่อนวันเริ่มต้น' };
+      }
       const place = String(payload.preferredPlace || '').trim();
       if ((trainingType === 'onsite' || trainingType === 'hybrid') && !place) {
         return { success: false, message: 'กรุณาระบุสถานที่ที่ต้องการจัดอบรม' };
@@ -754,6 +761,8 @@ function submitTrainingRequest(payload) {
         'Details': details,
         'Preferred Start Date': startDate,
         'Preferred End Date': endDate,
+        'Alternative Preferred Start Date': alternativeStartDate,
+        'Alternative Preferred End Date': alternativeEndDate,
         'Training Type': trainingType,
         'Target Group': targetGroup,
         'Expected Participants': Math.max(0, Number(payload.expectedParticipants || 0)),
@@ -777,7 +786,8 @@ function submitTrainingRequest(payload) {
         'มีสถานศึกษาแจ้งความประสงค์ขอจัดอบรมผ่านระบบ',
         'โรงเรียน: ' + schoolName,
         'หลักสูตร: ' + (courseName || 'ไม่ระบุหลักสูตร'),
-        'วันที่ต้องการ: ' + startDate + (endDate && endDate !== startDate ? ' ถึง ' + endDate : ''),
+        'ช่วงเวลาหลัก: ' + startDate + (endDate && endDate !== startDate ? ' ถึง ' + endDate : ''),
+        'ช่วงเวลาสำรอง: ' + (alternativeStartDate ? alternativeStartDate + (alternativeEndDate && alternativeEndDate !== alternativeStartDate ? ' ถึง ' + alternativeEndDate : '') : 'ไม่ได้ระบุ'),
         'รูปแบบ: ' + trainingType,
         'จำนวนผู้เข้าอบรมโดยประมาณ: ' + Math.max(0, Number(payload.expectedParticipants || 0)),
         'สถานะ: รอตรวจสอบ', 'รหัสคำขอ: ' + requestId, '',
@@ -819,6 +829,8 @@ function getPublicTrainingRequestDashboard() {
         schoolName: String(getValue_(row, map, 'School Name') || ''),
         startDate: String(getValue_(row, map, 'Preferred Start Date') || ''),
         endDate: String(getValue_(row, map, 'Preferred End Date') || ''),
+        alternativeStartDate: String(getValue_(row, map, 'Alternative Preferred Start Date') || ''),
+        alternativeEndDate: String(getValue_(row, map, 'Alternative Preferred End Date') || ''),
         trainingType: String(getValue_(row, map, 'Training Type') || ''),
         status: String(getValue_(row, map, 'Status') || 'รอตรวจสอบ')
       });
@@ -855,6 +867,8 @@ function getRequestsForAdmin_() {
       details: String(getValue_(row, map, 'Details') || ''),
       startDate: String(getValue_(row, map, 'Preferred Start Date') || ''),
       endDate: String(getValue_(row, map, 'Preferred End Date') || ''),
+      alternativeStartDate: String(getValue_(row, map, 'Alternative Preferred Start Date') || ''),
+      alternativeEndDate: String(getValue_(row, map, 'Alternative Preferred End Date') || ''),
       trainingType: String(getValue_(row, map, 'Training Type') || ''),
       targetGroup: String(getValue_(row, map, 'Target Group') || ''),
       expectedParticipants: String(getValue_(row, map, 'Expected Participants') || ''),
@@ -908,6 +922,8 @@ function updateTrainingRequest_(payload) {
           'ขอแจ้งผลการพิจารณาคำขอจัดอบรมของสถานศึกษา',
           'โรงเรียน: ' + String(getValue_(row, map, 'School Name') || ''),
           'หลักสูตร: ' + String(getValue_(row, map, 'Course Name') || getValue_(row, map, 'Other Course Name') || ''),
+          'ช่วงเวลาหลัก: ' + String(getValue_(row, map, 'Preferred Start Date') || '') + (String(getValue_(row, map, 'Preferred End Date') || '') ? ' ถึง ' + String(getValue_(row, map, 'Preferred End Date') || '') : ''),
+          'ช่วงเวลาสำรอง: ' + (String(getValue_(row, map, 'Alternative Preferred Start Date') || '') ? String(getValue_(row, map, 'Alternative Preferred Start Date') || '') + (String(getValue_(row, map, 'Alternative Preferred End Date') || '') ? ' ถึง ' + String(getValue_(row, map, 'Alternative Preferred End Date') || '') : '') : 'ไม่ได้ระบุ'),
           'รหัสคำขอ: ' + String(payload.requestId),
           'ผลการพิจารณา: ' + status,
           'หมายเหตุถึงโรงเรียน: ' + (adminNote || '-'), '',
