@@ -36,7 +36,9 @@ const REQUEST_HEADERS = [
   'Preferred Place', 'Coordinator Name', 'Coordinator Position',
   'Coordinator Phone', 'Coordinator Email', 'Additional Notes', 'Status',
   'Admin Note', 'Processed At', 'Linked Course ID',
-  'Alternative Preferred Start Date', 'Alternative Preferred End Date'
+  'Alternative Preferred Start Date', 'Alternative Preferred End Date',
+  'Preferred Start Time', 'Preferred End Time',
+  'Alternative Preferred Start Time', 'Alternative Preferred End Time'
 ];
 
 const AUDIT_HEADERS = [
@@ -237,6 +239,21 @@ function findRowByValue_(sheet, headerName, wantedValue) {
 
 function nowText_() {
   return Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss');
+}
+
+function requestDateTimeText_(startDate, endDate, startTime, endTime) {
+  const start = String(startDate || '').trim();
+  if (!start) return 'ไม่ได้ระบุ';
+  const end = String(endDate || '').trim();
+  const dateText = start + (end && end !== start ? ' ถึง ' + end : '');
+  const from = String(startTime || '').trim();
+  const to = String(endTime || '').trim();
+  const timeText = from && to ? from + '–' + to : (from ? 'เริ่ม ' + from : (to ? 'ถึง ' + to : ''));
+  return dateText + (timeText ? ' เวลา ' + timeText : '');
+}
+
+function isValidTime_(value) {
+  return !value || /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value).trim());
 }
 
 function newId_() {
@@ -739,9 +756,30 @@ function submitTrainingRequest(payload) {
       if (endDate && endDate < startDate) return { success: false, message: 'วันสิ้นสุดของช่วงเวลาหลักต้องไม่อยู่ก่อนวันเริ่มต้น' };
       const alternativeStartDate = String(payload.alternativeStartDate || '').trim();
       const alternativeEndDate = String(payload.alternativeEndDate || '').trim();
+      const startTime = String(payload.startTime || '').trim();
+      const endTime = String(payload.endTime || '').trim();
+      const alternativeStartTime = String(payload.alternativeStartTime || '').trim();
+      const alternativeEndTime = String(payload.alternativeEndTime || '').trim();
+
       if (alternativeEndDate && !alternativeStartDate) return { success: false, message: 'กรุณาระบุวันที่เริ่มต้นของช่วงเวลาสำรอง' };
       if (alternativeStartDate && alternativeEndDate && alternativeEndDate < alternativeStartDate) {
         return { success: false, message: 'วันสิ้นสุดของช่วงเวลาสำรองต้องไม่อยู่ก่อนวันเริ่มต้น' };
+      }
+      if (![startTime, endTime, alternativeStartTime, alternativeEndTime].every(isValidTime_)) {
+        return { success: false, message: 'รูปแบบเวลาไม่ถูกต้อง กรุณาเลือกเวลาใหม่' };
+      }
+      if (endTime && !startTime) return { success: false, message: 'กรุณาระบุเวลาเริ่มต้นของช่วงเวลาหลักก่อน' };
+      if (endTime && (!endDate || endDate === startDate) && endTime < startTime) {
+        return { success: false, message: 'เวลาสิ้นสุดของช่วงเวลาหลักต้องไม่อยู่ก่อนเวลาเริ่มต้น' };
+      }
+      if ((alternativeStartTime || alternativeEndTime) && !alternativeStartDate) {
+        return { success: false, message: 'กรุณาระบุวันที่เริ่มต้นของช่วงเวลาสำรองก่อนระบุเวลา' };
+      }
+      if (alternativeEndTime && !alternativeStartTime) {
+        return { success: false, message: 'กรุณาระบุเวลาเริ่มต้นของช่วงเวลาสำรองก่อน' };
+      }
+      if (alternativeEndTime && (!alternativeEndDate || alternativeEndDate === alternativeStartDate) && alternativeEndTime < alternativeStartTime) {
+        return { success: false, message: 'เวลาสิ้นสุดของช่วงเวลาสำรองต้องไม่อยู่ก่อนเวลาเริ่มต้น' };
       }
       const place = String(payload.preferredPlace || '').trim();
       if ((trainingType === 'onsite' || trainingType === 'hybrid') && !place) {
@@ -763,6 +801,10 @@ function submitTrainingRequest(payload) {
         'Preferred End Date': endDate,
         'Alternative Preferred Start Date': alternativeStartDate,
         'Alternative Preferred End Date': alternativeEndDate,
+        'Preferred Start Time': startTime,
+        'Preferred End Time': endTime,
+        'Alternative Preferred Start Time': alternativeStartTime,
+        'Alternative Preferred End Time': alternativeEndTime,
         'Training Type': trainingType,
         'Target Group': targetGroup,
         'Expected Participants': Math.max(0, Number(payload.expectedParticipants || 0)),
@@ -786,8 +828,8 @@ function submitTrainingRequest(payload) {
         'มีสถานศึกษาแจ้งความประสงค์ขอจัดอบรมผ่านระบบ',
         'โรงเรียน: ' + schoolName,
         'หลักสูตร: ' + (courseName || 'ไม่ระบุหลักสูตร'),
-        'ช่วงเวลาหลัก: ' + startDate + (endDate && endDate !== startDate ? ' ถึง ' + endDate : ''),
-        'ช่วงเวลาสำรอง: ' + (alternativeStartDate ? alternativeStartDate + (alternativeEndDate && alternativeEndDate !== alternativeStartDate ? ' ถึง ' + alternativeEndDate : '') : 'ไม่ได้ระบุ'),
+        'ช่วงเวลาหลัก: ' + requestDateTimeText_(startDate, endDate, startTime, endTime),
+        'ช่วงเวลาสำรอง: ' + (alternativeStartDate ? requestDateTimeText_(alternativeStartDate, alternativeEndDate, alternativeStartTime, alternativeEndTime) : 'ไม่ได้ระบุ'),
         'รูปแบบ: ' + trainingType,
         'จำนวนผู้เข้าอบรมโดยประมาณ: ' + Math.max(0, Number(payload.expectedParticipants || 0)),
         'สถานะ: รอตรวจสอบ', 'รหัสคำขอ: ' + requestId, '',
@@ -831,6 +873,10 @@ function getPublicTrainingRequestDashboard() {
         endDate: String(getValue_(row, map, 'Preferred End Date') || ''),
         alternativeStartDate: String(getValue_(row, map, 'Alternative Preferred Start Date') || ''),
         alternativeEndDate: String(getValue_(row, map, 'Alternative Preferred End Date') || ''),
+        startTime: String(getValue_(row, map, 'Preferred Start Time') || ''),
+        endTime: String(getValue_(row, map, 'Preferred End Time') || ''),
+        alternativeStartTime: String(getValue_(row, map, 'Alternative Preferred Start Time') || ''),
+        alternativeEndTime: String(getValue_(row, map, 'Alternative Preferred End Time') || ''),
         trainingType: String(getValue_(row, map, 'Training Type') || ''),
         status: String(getValue_(row, map, 'Status') || 'รอตรวจสอบ')
       });
@@ -869,6 +915,10 @@ function getRequestsForAdmin_() {
       endDate: String(getValue_(row, map, 'Preferred End Date') || ''),
       alternativeStartDate: String(getValue_(row, map, 'Alternative Preferred Start Date') || ''),
       alternativeEndDate: String(getValue_(row, map, 'Alternative Preferred End Date') || ''),
+      startTime: String(getValue_(row, map, 'Preferred Start Time') || ''),
+      endTime: String(getValue_(row, map, 'Preferred End Time') || ''),
+      alternativeStartTime: String(getValue_(row, map, 'Alternative Preferred Start Time') || ''),
+      alternativeEndTime: String(getValue_(row, map, 'Alternative Preferred End Time') || ''),
       trainingType: String(getValue_(row, map, 'Training Type') || ''),
       targetGroup: String(getValue_(row, map, 'Target Group') || ''),
       expectedParticipants: String(getValue_(row, map, 'Expected Participants') || ''),
@@ -922,8 +972,8 @@ function updateTrainingRequest_(payload) {
           'ขอแจ้งผลการพิจารณาคำขอจัดอบรมของสถานศึกษา',
           'โรงเรียน: ' + String(getValue_(row, map, 'School Name') || ''),
           'หลักสูตร: ' + String(getValue_(row, map, 'Course Name') || getValue_(row, map, 'Other Course Name') || ''),
-          'ช่วงเวลาหลัก: ' + String(getValue_(row, map, 'Preferred Start Date') || '') + (String(getValue_(row, map, 'Preferred End Date') || '') ? ' ถึง ' + String(getValue_(row, map, 'Preferred End Date') || '') : ''),
-          'ช่วงเวลาสำรอง: ' + (String(getValue_(row, map, 'Alternative Preferred Start Date') || '') ? String(getValue_(row, map, 'Alternative Preferred Start Date') || '') + (String(getValue_(row, map, 'Alternative Preferred End Date') || '') ? ' ถึง ' + String(getValue_(row, map, 'Alternative Preferred End Date') || '') : '') : 'ไม่ได้ระบุ'),
+          'ช่วงเวลาหลัก: ' + requestDateTimeText_(getValue_(row, map, 'Preferred Start Date'), getValue_(row, map, 'Preferred End Date'), getValue_(row, map, 'Preferred Start Time'), getValue_(row, map, 'Preferred End Time')),
+          'ช่วงเวลาสำรอง: ' + (String(getValue_(row, map, 'Alternative Preferred Start Date') || '') ? requestDateTimeText_(getValue_(row, map, 'Alternative Preferred Start Date'), getValue_(row, map, 'Alternative Preferred End Date'), getValue_(row, map, 'Alternative Preferred Start Time'), getValue_(row, map, 'Alternative Preferred End Time')) : 'ไม่ได้ระบุ'),
           'รหัสคำขอ: ' + String(payload.requestId),
           'ผลการพิจารณา: ' + status,
           'หมายเหตุถึงโรงเรียน: ' + (adminNote || '-'), '',
@@ -958,6 +1008,14 @@ function getTrainingRequestStatus(requestId, phone) {
       requestId: String(requestId),
       schoolName: String(getValue_(row, map, 'School Name') || ''),
       courseName: String(getValue_(row, map, 'Course Name') || ''),
+      startDate: String(getValue_(row, map, 'Preferred Start Date') || ''),
+      endDate: String(getValue_(row, map, 'Preferred End Date') || ''),
+      alternativeStartDate: String(getValue_(row, map, 'Alternative Preferred Start Date') || ''),
+      alternativeEndDate: String(getValue_(row, map, 'Alternative Preferred End Date') || ''),
+      startTime: String(getValue_(row, map, 'Preferred Start Time') || ''),
+      endTime: String(getValue_(row, map, 'Preferred End Time') || ''),
+      alternativeStartTime: String(getValue_(row, map, 'Alternative Preferred Start Time') || ''),
+      alternativeEndTime: String(getValue_(row, map, 'Alternative Preferred End Time') || ''),
       status: String(getValue_(row, map, 'Status') || 'รอตรวจสอบ'),
       adminNote: String(getValue_(row, map, 'Admin Note') || '')
     };
