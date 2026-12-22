@@ -2382,6 +2382,22 @@ function publicRequestDateLabel(startDate, endDate, alternativeStartDate, altern
   return alternative ? 'หลัก: ' + primary + ' | สำรอง: ' + alternative : primary;
 }
 
+function publicRequestDateTimeLabel(startDate, endDate, startTime, endTime) {
+  const dateText = publicRequestDateLabel(startDate, endDate);
+  const from = String(startTime || '').trim();
+  const to = String(endTime || '').trim();
+  const timeText = from && to ? from + '–' + to : (from ? 'เริ่ม ' + from : (to ? 'ถึง ' + to : ''));
+  return dateText + (timeText ? ' · ' + timeText : '');
+}
+
+function publicRequestScheduleLabel(item) {
+  const primary = publicRequestDateTimeLabel(item.startDate, item.endDate, item.startTime, item.endTime);
+  const alternative = item.alternativeStartDate
+    ? publicRequestDateTimeLabel(item.alternativeStartDate, item.alternativeEndDate, item.alternativeStartTime, item.alternativeEndTime)
+    : '';
+  return alternative ? 'หลัก: ' + primary + ' | สำรอง: ' + alternative : primary;
+}
+
 function publicRequestStatusBadge(status) {
   const value = String(status || 'รอตรวจสอบ');
   let cls = 'bg-slate-100 text-slate-700 border-slate-200';
@@ -2414,7 +2430,7 @@ function renderPublicTrainingDashboard(requests) {
   target.innerHTML = rows.map((item, index) => {
     const course = item.courseName || 'ไม่ระบุหลักสูตร';
     const school = item.schoolName || '-';
-    const date = publicRequestDateLabel(item.startDate, item.endDate, item.alternativeStartDate, item.alternativeEndDate);
+    const date = publicRequestScheduleLabel(item);
     const type = schoolRequestTypeLabel(item.trainingType);
     return '<tr class="hover:bg-emerald-50/40 transition-colors">' +
       '<td class="px-3 py-3 text-center text-slate-500 font-semibold tabular-nums">' + (index + 1) + '</td>' +
@@ -2521,6 +2537,8 @@ async function openTrainingRequestForm() {
               '<div class="grid sm:grid-cols-2 gap-3">' +
                 schoolRequestField('วันที่เริ่มต้นที่ต้องการ', 'srStartDate', 'date', '', true) +
                 schoolRequestField('วันที่สิ้นสุด (ถ้ามี)', 'srEndDate', 'date', '', false) +
+                schoolRequestField('เวลาเริ่มต้น (ถ้ามี)', 'srStartTime', 'time', '', false) +
+                schoolRequestField('เวลาสิ้นสุด (ถ้ามี)', 'srEndTime', 'time', '', false) +
               '</div>' +
             '</div>' +
             '<div class="rounded-lg bg-white border border-emerald-100 p-3 space-y-2">' +
@@ -2529,6 +2547,8 @@ async function openTrainingRequestForm() {
               '<div class="grid sm:grid-cols-2 gap-3">' +
                 schoolRequestField('วันที่เริ่มต้นที่สะดวก (ช่วงสำรอง)', 'srAltStartDate', 'date', '', false) +
                 schoolRequestField('วันที่สิ้นสุด (ถ้ามี)', 'srAltEndDate', 'date', '', false) +
+                schoolRequestField('เวลาเริ่มต้น (ช่วงสำรอง)', 'srAltStartTime', 'time', '', false) +
+                schoolRequestField('เวลาสิ้นสุด (ช่วงสำรอง)', 'srAltEndTime', 'time', '', false) +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -2687,6 +2707,11 @@ async function openTrainingRequestForm() {
         if (val('srEndDate') && val('srEndDate') < val('srStartDate')) return Swal.showValidationMessage('วันสิ้นสุดของช่วงเวลาหลักต้องไม่อยู่ก่อนวันเริ่มต้น'), false;
         if (val('srAltEndDate') && !val('srAltStartDate')) return Swal.showValidationMessage('กรุณาระบุวันที่เริ่มต้นของช่วงเวลาสำรอง'), false;
         if (val('srAltStartDate') && val('srAltEndDate') && val('srAltEndDate') < val('srAltStartDate')) return Swal.showValidationMessage('วันสิ้นสุดของช่วงเวลาสำรองต้องไม่อยู่ก่อนวันเริ่มต้น'), false;
+        if (val('srEndTime') && !val('srStartTime')) return Swal.showValidationMessage('กรุณาระบุเวลาเริ่มต้นของช่วงเวลาหลักก่อน'), false;
+        if (val('srEndTime') && (!val('srEndDate') || val('srEndDate') === val('srStartDate')) && val('srEndTime') < val('srStartTime')) return Swal.showValidationMessage('เวลาสิ้นสุดของช่วงเวลาหลักต้องไม่อยู่ก่อนเวลาเริ่มต้น'), false;
+        if ((val('srAltStartTime') || val('srAltEndTime')) && !val('srAltStartDate')) return Swal.showValidationMessage('กรุณาระบุวันที่เริ่มต้นของช่วงเวลาสำรองก่อนระบุเวลา'), false;
+        if (val('srAltEndTime') && !val('srAltStartTime')) return Swal.showValidationMessage('กรุณาระบุเวลาเริ่มต้นของช่วงเวลาสำรองก่อน'), false;
+        if (val('srAltEndTime') && (!val('srAltEndDate') || val('srAltEndDate') === val('srAltStartDate')) && val('srAltEndTime') < val('srAltStartTime')) return Swal.showValidationMessage('เวลาสิ้นสุดของช่วงเวลาสำรองต้องไม่อยู่ก่อนเวลาเริ่มต้น'), false;
         if (!groups.length && !otherGroup) return Swal.showValidationMessage('กรุณาระบุกลุ่มเป้าหมาย'), false;
         if (!val('srCoordinatorName') || !val('srCoordinatorPhone')) return Swal.showValidationMessage('กรุณาระบุชื่อและเบอร์โทรศัพท์ผู้ประสานงาน'), false;
         if (['onsite', 'hybrid'].includes(val('srTrainingType')) && !val('srPreferredPlace')) return Swal.showValidationMessage('กรุณาระบุสถานที่จัดอบรม'), false;
@@ -2702,6 +2727,10 @@ async function openTrainingRequestForm() {
           endDate: val('srEndDate'),
           alternativeStartDate: val('srAltStartDate'),
           alternativeEndDate: val('srAltEndDate'),
+          startTime: val('srStartTime'),
+          endTime: val('srEndTime'),
+          alternativeStartTime: val('srAltStartTime'),
+          alternativeEndTime: val('srAltEndTime'),
           trainingType: val('srTrainingType'),
           targetGroup: groups.concat(otherGroup ? [otherGroup] : []).join(', '),
           expectedParticipants: val('srParticipants'),
@@ -2780,6 +2809,7 @@ async function openTrainingRequestStatus() {
         '<div class="rounded-xl bg-slate-50 border p-3"><p class="text-xs text-slate-500">สถานศึกษา</p><p class="font-semibold">' + escapeHtml(item.schoolName) + '</p>' +
         '<p class="text-xs text-slate-500 mt-2">หลักสูตร</p><p class="font-semibold">' + escapeHtml(item.courseName || '-') + '</p></div>' +
         '<div class="rounded-xl bg-blue-50 border border-blue-100 p-3"><p class="text-xs text-blue-700">สถานะปัจจุบัน</p><p class="font-bold text-blue-950 text-lg">' + escapeHtml(item.status) + '</p></div>' +
+        '<div class="rounded-xl bg-slate-50 border p-3"><p class="text-xs text-slate-500">ช่วงเวลาที่แจ้ง</p><p class="text-sm font-semibold">' + escapeHtml(publicRequestScheduleLabel(item)) + '</p></div>' +
         (item.adminNote ? '<div class="rounded-xl bg-amber-50 border border-amber-100 p-3"><p class="text-xs text-amber-800">หมายเหตุจากเจ้าหน้าที่</p><p class="text-sm text-amber-950 whitespace-pre-wrap">' + escapeHtml(item.adminNote) + '</p></div>' : '') +
       '</div>',
       confirmButtonText: 'ปิด'
@@ -2812,8 +2842,8 @@ function renderSchoolRequestAdminList(items) {
       '<p class="text-sm font-semibold text-violet-900">' + escapeHtml(item.courseName || item.otherCourseName || 'ไม่ระบุหลักสูตร') + '</p>' +
       '<p class="text-xs text-slate-600 whitespace-pre-wrap">' + escapeHtml(item.details || '') + '</p>' +
       '<div class="grid sm:grid-cols-2 gap-2 text-xs text-slate-600">' +
-        '<div><b>ช่วงเวลาหลัก:</b> ' + escapeHtml(publicRequestDateLabel(item.startDate, item.endDate)) + '</div>' +
-        '<div><b>ช่วงเวลาสำรอง:</b> ' + escapeHtml(item.alternativeStartDate ? publicRequestDateLabel(item.alternativeStartDate, item.alternativeEndDate) : 'ไม่ได้ระบุ') + '</div>' +
+        '<div><b>ช่วงเวลาหลัก:</b> ' + escapeHtml(publicRequestDateTimeLabel(item.startDate, item.endDate, item.startTime, item.endTime)) + '</div>' +
+        '<div><b>ช่วงเวลาสำรอง:</b> ' + escapeHtml(item.alternativeStartDate ? publicRequestDateTimeLabel(item.alternativeStartDate, item.alternativeEndDate, item.alternativeStartTime, item.alternativeEndTime) : 'ไม่ได้ระบุ') + '</div>' +
         '<div><b>รูปแบบ:</b> ' + escapeHtml(schoolRequestTypeLabel(item.trainingType)) + '</div>' +
         '<div><b>จำนวน:</b> ' + escapeHtml(item.expectedParticipants || 'ไม่ระบุ') + ' คน</div>' +
       '</div>' +
@@ -2930,8 +2960,8 @@ async function reviewSchoolTrainingRequest(encoded) {
     html: '<div class="text-left space-y-3">' +
       '<p class="text-sm font-semibold">' + escapeHtml(item.schoolName) + ' — ' + escapeHtml(item.courseName || item.otherCourseName || '') + '</p>' +
       '<div class="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1">' +
-        '<p><b>ช่วงเวลาหลัก:</b> ' + escapeHtml(publicRequestDateLabel(item.startDate, item.endDate)) + '</p>' +
-        '<p><b>ช่วงเวลาสำรอง:</b> ' + escapeHtml(item.alternativeStartDate ? publicRequestDateLabel(item.alternativeStartDate, item.alternativeEndDate) : 'ไม่ได้ระบุ') + '</p>' +
+        '<p><b>ช่วงเวลาหลัก:</b> ' + escapeHtml(publicRequestDateTimeLabel(item.startDate, item.endDate, item.startTime, item.endTime)) + '</p>' +
+        '<p><b>ช่วงเวลาสำรอง:</b> ' + escapeHtml(item.alternativeStartDate ? publicRequestDateTimeLabel(item.alternativeStartDate, item.alternativeEndDate, item.alternativeStartTime, item.alternativeEndTime) : 'ไม่ได้ระบุ') + '</p>' +
       '</div>' +
       '<label class="block text-xs font-semibold">สถานะ<select id="srReviewStatus" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm">' + options + '</select></label>' +
       '<label class="block text-xs font-semibold">หมายเหตุถึงโรงเรียน<textarea id="srReviewNote" rows="3" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm" placeholder="ระบุเหตุผลหรือข้อมูลเพิ่มเติม">' + escapeHtml(item.adminNote || '') + '</textarea></label>' +
