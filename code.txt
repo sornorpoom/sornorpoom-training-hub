@@ -673,9 +673,39 @@ function saveCatalogItem_(payload) {
 // School Training Requests (public submission, admin-only review)
 // -----------------------------------------------------------------------------
 
+// Email notifications are sent only after successful persistence and outside the script lock.
+const TRAINING_NOTIFICATION_EMAIL = 'sornorpoom@gmail.com';
+const TRAINING_PORTAL_URL = 'https://sornorpoom-training-hub.vercel.app/';
+
+// Run manually in the Apps Script editor to authorize MailApp (no test email is sent).
+function authorizeTrainingEmail_() {
+  return MailApp.getRemainingDailyQuota();
+}
+
+function sendTrainingNotification_(recipient, subject, lines) {
+  const email = String(recipient || '').trim();
+  // Accept one address only; never use a user-supplied recipient list.
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) return 'missing';
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) throw new Error('MailApp quota exhausted');
+    MailApp.sendEmail({
+      to: email,
+      subject: subject,
+      body: lines.join('\n'),
+      name: 'Training Workflow Portal Hub'
+    });
+    return 'sent';
+  } catch (err) {
+    // Do not expose mail errors or contact details to public API consumers.
+    console.warn('Training notification failed:', safeError_(err));
+    return 'failed';
+  }
+}
+
 function submitTrainingRequest(payload) {
   try {
-    return withScriptLock_(function () {
+    let notification = null;
+    const result = withScriptLock_(function () {
       const sheets = getSheets_();
       const catalog = catalogRows_(false);
       const schoolName = String(payload.schoolName || '').trim();
@@ -740,9 +770,27 @@ function submitTrainingRequest(payload) {
       });
       sheets.requests.appendRow(row);
       appendAudit_(sheets.audit, 'school_request', '', schoolName + ' / ' + courseName, requestId, 'DONE', null);
+      SpreadsheetApp.flush();
       clearTrainingPortalCaches_();
+      notification = [
+        'เรียน ศน.รัชภูมิ สมสมัย', '',
+        'มีสถานศึกษาแจ้งความประสงค์ขอจัดอบรมผ่านระบบ',
+        'โรงเรียน: ' + schoolName,
+        'หลักสูตร: ' + (courseName || 'ไม่ระบุหลักสูตร'),
+        'วันที่ต้องการ: ' + startDate + (endDate && endDate !== startDate ? ' ถึง ' + endDate : ''),
+        'รูปแบบ: ' + trainingType,
+        'จำนวนผู้เข้าอบรมโดยประมาณ: ' + Math.max(0, Number(payload.expectedParticipants || 0)),
+        'สถานะ: รอตรวจสอบ', 'รหัสคำขอ: ' + requestId, '',
+        'เข้าสู่ระบบเพื่อพิจารณาคำขอ: ' + TRAINING_PORTAL_URL, '',
+        'ข้อความแจ้งเตือนอัตโนมัติจากระบบบริหารการจัดอบรม'
+      ];
       return { success: true, requestId: requestId, message: 'ส่งความประสงค์เรียบร้อยแล้ว' };
     });
+    if (result.success && notification) {
+      result.notificationStatus = sendTrainingNotification_(TRAINING_NOTIFICATION_EMAIL,
+        'แจ้งเตือน: มีคำขอจัดอบรมจากโรงเรียนใหม่', notification);
+    }
+    return result;
   } catch (err) {
     return { success: false, message: safeError_(err) };
   }
@@ -829,7 +877,8 @@ function getRequestsForAdmin_() {
 }
 
 function updateTrainingRequest_(payload) {
-  return withScriptLock_(function () {
+  let notification = null;
+  const result = withScriptLock_(function () {
     const sheets = getSheets_();
     const sheet = sheets.requests;
     const map = headerMap_(sheet);
@@ -839,14 +888,42 @@ function updateTrainingRequest_(payload) {
     const status = String(payload.status || '').trim();
     const allowed = ['รอตรวจสอบ', 'อยู่ระหว่างพิจารณา', 'อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'];
     if (allowed.indexOf(status) === -1) return { success: false, message: 'สถานะคำขอไม่ถูกต้อง' };
+    const adminNote = String(payload.adminNote || '').trim();
+    if (status === String(getValue_(row, map, 'Status') || '').trim() &&
+        adminNote === String(getValue_(row, map, 'Admin Note') || '').trim()) {
+      return { success: true, duplicate: true, notificationStatus: 'unchanged', message: 'ไม่มีการเปลี่ยนแปลงข้อมูล ไม่บันทึกหรือส่งอีเมลซ้ำ' };
+    }
     setValue_(row, map, 'Status', status);
-    setValue_(row, map, 'Admin Note', String(payload.adminNote || '').trim());
+    setValue_(row, map, 'Admin Note', adminNote);
     setValue_(row, map, 'Processed At', nowText_());
     sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
     appendAudit_(sheets.audit, 'request_update', '', String(getValue_(row, map, 'School Name') || ''), String(payload.requestId), 'DONE', null);
+    SpreadsheetApp.flush();
     clearTrainingPortalCaches_();
+    if (['อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'].indexOf(status) !== -1) {
+      notification = {
+        email: String(getValue_(row, map, 'Coordinator Email') || '').trim(),
+        lines: [
+          'เรียน ผู้บริหารสถานศึกษาและผู้ประสานงาน', '',
+          'ขอแจ้งผลการพิจารณาคำขอจัดอบรมของสถานศึกษา',
+          'โรงเรียน: ' + String(getValue_(row, map, 'School Name') || ''),
+          'หลักสูตร: ' + String(getValue_(row, map, 'Course Name') || getValue_(row, map, 'Other Course Name') || ''),
+          'รหัสคำขอ: ' + String(payload.requestId),
+          'ผลการพิจารณา: ' + status,
+          'หมายเหตุถึงโรงเรียน: ' + (adminNote || '-'), '',
+          'ระบบบริหารการจัดอบรม: ' + TRAINING_PORTAL_URL, '',
+          'ขอแสดงความนับถือ', 'ศน.รัชภูมิ สมสมัย',
+          'กลุ่มงานนิเทศ ติดตาม และประเมินผลการจัดการศึกษา ศธจ.เชียงใหม่'
+        ]
+      };
+    }
     return { success: true, message: 'อัปเดตสถานะคำขอเรียบร้อยแล้ว' };
   });
+  if (result.success && !result.duplicate) {
+    result.notificationStatus = notification ? sendTrainingNotification_(notification.email,
+      'แจ้งผลการพิจารณาคำขอจัดอบรม', notification.lines) : 'not_required';
+  }
+  return result;
 }
 
 function getTrainingRequestStatus(requestId, phone) {
@@ -930,4 +1007,8 @@ function deleteAdminEntry(payload) {
     return { success: false, message: 'ไม่มีสิทธิ์ลบข้อมูล' };
   }
   return softDeleteCourse_(payload);
+}
+function authorizeTrainingEmail() {
+  const quota = MailApp.getRemainingDailyQuota();
+  Logger.log("Remaining email quota: " + quota);
 }
