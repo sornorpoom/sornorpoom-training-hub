@@ -1246,8 +1246,7 @@
       if (title) title.textContent = 'ทะเบียนหลักสูตรการอบรม';
       if (desc) desc.textContent = 'หลักสูตรและข้อมูลการอบรมที่ออกแบบโดย ศน.รัชภูมิ สมสมัย';
       if (back) back.textContent = 'กลับหน้าเลือกบทบาท';
-      // Prioritize the request form's catalog before other public reads.
-      schoolRequestGetCatalog().catch(() => {});
+      // School request choices are bundled locally; no catalog API prefetch required.
       if (!hasLoadedCourseData) fetchData();
       if (!publicTrainingDashboardLastLoaded) loadPublicTrainingDashboard();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2463,15 +2462,28 @@ async function loadPublicTrainingDashboard(force = false) {
 // ---------------------------------------------------------------------------
 async function openTrainingRequestForm() {
   try {
-    const makeCourseOptions = courses =>
-      '<option value="">เลือกหลักสูตรที่ต้องการอบรม</option>' +
-      courses.map(c => '<option value="' + escapeHtml(c.id) + '">' +
-        escapeHtml(c.name) + '</option>').join('') +
-      '<option value="__other__">เสนอหลักสูตรใหม่ / อื่น ๆ</option>';
-    const cached = schoolRequestCatalogCache && Date.now() - schoolRequestCatalogCacheAt < 60000;
-    let catalogReady = Boolean(cached);
-    const courseOptions = cached ? makeCourseOptions(schoolRequestCatalogCache.courses || []) :
-      '<option value="">กำลังโหลดรายการหลักสูตร...</option>';
+    // Curated request topics are independent of historical course registry IDs.
+    // Submit through the existing custom-course API path to preserve the backend contract.
+    const suggestedCourses = Object.freeze([
+      "การพัฒนา Web App เพื่อการศึกษาและการจัดเก็บข้อมูลสารสนเทศในชั้นเรียน",
+      "การออกแบบชั้นเรียนโดยใช้ผลการประเมินระดับชาติเป็นฐาน",
+      "กลยุทธ์การยกระดับผลการทดสอบระดับชาติด้วยหลักการรู้เขา รู้เรา",
+      "การวิเคราะห์ข้อมูลเพื่อพัฒนาผู้เรียนรายบุคคลและออกแบบกิจกรรมซ่อมเสริม (Beyond the Score)",
+      "การประยุกต์ใช้ Web App เพื่อวิเคราะห์แนวโน้มผลการทดสอบระดับชาติ",
+      "การประยุกต์ใช้ Gemini, NotebookLM และ Web App เพื่อพัฒนาผลการทดสอบระดับชาติ",
+      "การออกแบบกิจกรรมการเรียนรู้โดยใช้บริบทท้องถิ่นและชุมชนเป็นฐาน",
+      "การออกแบบกิจกรรมและการประเมินผลการเรียนรู้โดยใช้ฤดูกาลเป็นฐาน",
+      "การออกแบบกิจกรรมการเรียนรู้สำหรับเด็กปฐมวัยโดยใช้บริบทและวัฒนธรรมท้องถิ่นเป็นฐาน",
+      "การออกแบบนวัตกรรมการเรียนรู้และการพัฒนานวัตกรรมสำหรับโรงเรียนขนาดเล็ก",
+      "การวิจัยในชั้นเรียนและการวิเคราะห์ข้อมูลด้วยโปรแกรม Jamovi",
+      "การวิพากษ์และพัฒนาคุณภาพงานวิจัยในชั้นเรียนระดับประถมศึกษาและมัธยมศึกษา",
+      "การพัฒนาทักษะการอ่านโดยใช้ข้อมูลเป็นฐาน (Data-Driven)",
+      "การออกแบบการวัดและประเมินผลฐานสมรรถนะ",
+      "การพัฒนาทักษะการคิดเชิงออกแบบ (Design Thinking) ด้วยเทคโนโลยี Web App"
+]);
+    const courseOptions = '<option value="">เลือกหลักสูตรที่ต้องการอบรม</option>' +
+      suggestedCourses.map((name, i) => '<option value="suggested_' + i + '">' + escapeHtml(name) + '</option>').join('') +
+      '<option value="__other__">อื่น ๆ โปรดระบุชื่อหลักสูตรที่ต้องการพัฒนา</option>';
 
     const html =
       '<div class="text-left space-y-4 max-h-[68vh] overflow-y-auto pr-1">' +
@@ -2491,11 +2503,11 @@ async function openTrainingRequestForm() {
             '<select id="srCourseId" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">' +
               courseOptions +
             '</select>' +
-            '<span id="srCatalogStatus" class="block mt-1 text-xs text-slate-500" role="status" aria-live="polite"></span>' +
+            '<span id="srCatalogStatus" class="hidden mt-1 text-xs text-slate-500" role="status" aria-live="polite"></span>' +
             '<button id="srCatalogRetry" type="button" class="hidden mt-2 text-xs font-semibold text-blue-700 underline">ลองโหลดหลักสูตรอีกครั้ง</button>' +
           '</label>' +
           '<div id="srOtherCourseWrap" class="hidden">' +
-            schoolRequestField('ชื่อหลักสูตรที่เสนอเพิ่มเติม', 'srOtherCourseName', 'text', 'ระบุชื่อหลักสูตร', false) +
+            schoolRequestField('ชื่อหลักสูตรที่ต้องการพัฒนา', 'srOtherCourseName', 'text', 'พิมพ์ชื่อหลักสูตรที่ต้องการอบรม', false) +
           '</div>' +
           '<label class="block text-xs font-semibold text-slate-700">รายละเอียด / ปัญหา / ความจำเป็น <span class="text-rose-600">*</span>' +
             '<textarea id="srDetails" rows="3" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="อธิบายความรู้หรือทักษะที่ต้องการพัฒนา"></textarea>' +
@@ -2556,46 +2568,16 @@ async function openTrainingRequestForm() {
       didOpen: (popup) => {
         const course = popup.querySelector('#srCourseId');
         const otherWrap = popup.querySelector('#srOtherCourseWrap');
-        const status = popup.querySelector('#srCatalogStatus');
-        const retry = popup.querySelector('#srCatalogRetry');
-        const isCurrentForm = () => course.isConnected && Swal.getPopup() === popup;
-        let catalogLoading = false;
-        const loadCatalog = async (force = false) => {
-          if (catalogLoading || !isCurrentForm()) return;
-          catalogLoading = true;
-          catalogReady = false;
-          course.disabled = true;
-          course.innerHTML = '<option value="">กำลังโหลดรายการหลักสูตร...</option>';
-          Swal.disableConfirmButton();
-          status.textContent = 'กำลังโหลดรายการหลักสูตร... สามารถกรอกข้อมูลส่วนอื่นได้';
-          retry.classList.add('hidden');
-          retry.disabled = true;
-          try {
-            const data = await schoolRequestGetCatalog(force);
-            if (!isCurrentForm()) return;
-            course.innerHTML = makeCourseOptions(data.courses);
-            course.disabled = false;
-            catalogReady = true;
-            status.textContent = '';
-            Swal.enableConfirmButton();
-          } catch (error) {
-            if (!isCurrentForm()) return;
-            course.innerHTML = '<option value="">โหลดรายการหลักสูตรไม่สำเร็จ</option>';
-            status.textContent = (error?.message || 'ไม่สามารถโหลดรายการหลักสูตรได้') + ' กรุณากดลองโหลดอีกครั้ง';
-            retry.classList.remove('hidden');
-          } finally {
-            catalogLoading = false;
-            if (isCurrentForm()) retry.disabled = false;
-          }
-        };
-        retry.addEventListener('click', () => loadCatalog(true));
-        if (!catalogReady) loadCatalog();
         const type = popup.querySelector('#srTrainingType');
         const placeWrap = popup.querySelector('#srPlaceWrap');
         const place = popup.querySelector('#srPreferredPlace');
 
         course.addEventListener('change', () => {
-          otherWrap.classList.toggle('hidden', course.value !== '__other__');
+          const isOther = course.value === '__other__';
+          otherWrap.classList.toggle('hidden', !isOther);
+          const otherInput = popup.querySelector('#srOtherCourseName');
+          otherInput.required = isOther;
+          if (isOther) otherInput.focus();
         });
 
         const updatePlace = () => {
@@ -2608,15 +2590,17 @@ async function openTrainingRequestForm() {
         updatePlace();
       },
       preConfirm: () => {
-        if (!catalogReady) return Swal.showValidationMessage('กรุณารอโหลดรายการหลักสูตรให้เสร็จ'), false;
         const val = id => (document.getElementById(id)?.value || '').trim();
         const courseId = val('srCourseId');
+        const suggestedMatch = /^suggested_(\d+)$/.exec(courseId);
+        const chosenName = courseId === '__other__' ? val('srOtherCourseName') :
+          (suggestedMatch ? suggestedCourses[Number(suggestedMatch[1])] : '');
         const groups = Array.from(document.querySelectorAll('input[name="srTarget"]:checked')).map(el => el.value);
         const otherGroup = val('srTargetOther');
 
         if (!val('srSchoolName')) return Swal.showValidationMessage('กรุณาระบุชื่อโรงเรียน'), false;
         if (!courseId) return Swal.showValidationMessage('กรุณาเลือกหลักสูตร'), false;
-        if (courseId === '__other__' && !val('srOtherCourseName')) return Swal.showValidationMessage('กรุณาระบุชื่อหลักสูตรที่เสนอ'), false;
+        if (!chosenName) return Swal.showValidationMessage(courseId === '__other__' ? 'กรุณาระบุชื่อหลักสูตรที่เสนอ' : 'กรุณาเลือกหลักสูตรที่ถูกต้อง'), false;
         if (!val('srDetails')) return Swal.showValidationMessage('กรุณาระบุรายละเอียดหรือความจำเป็น'), false;
         if (!val('srStartDate')) return Swal.showValidationMessage('กรุณาระบุวันที่ต้องการอบรม'), false;
         if (val('srEndDate') && val('srEndDate') < val('srStartDate')) return Swal.showValidationMessage('วันสิ้นสุดต้องไม่อยู่ก่อนวันเริ่มต้น'), false;
@@ -2628,8 +2612,8 @@ async function openTrainingRequestForm() {
           action: 'submitRequest',
           schoolName: val('srSchoolName'),
           district: val('srDistrict'),
-          courseId,
-          otherCourseName: val('srOtherCourseName'),
+          courseId: '__other__',
+          otherCourseName: chosenName,
           details: val('srDetails'),
           startDate: val('srStartDate'),
           endDate: val('srEndDate'),
