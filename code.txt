@@ -188,10 +188,10 @@ function getSheets_() {
 
 function initializeTrainingSheets() {
   const sheets = getSheets_();
-  seedCatalogFromCourses_(sheets.courses, sheets.catalog);
+  // Course Catalog is the canonical catalog; initialization must not import legacy Training Course rows.
   return {
     success: true,
-    message: 'เตรียมหัวตาราง Course Catalog และ Training Requests เรียบร้อยแล้ว',
+    message: 'เตรียมหัวตารางเรียบร้อยแล้ว โดยใช้ Course Catalog เป็นแหล่งข้อมูลหลักสูตรหลัก',
     sheets: [SHEET_COURSES, SHEET_CATALOG, SHEET_REQUESTS, SHEET_AUDIT]
   };
 }
@@ -589,7 +589,7 @@ function seedCatalogFromCourses_(courseSheet, catalogSheet) {
 
 function catalogRows_(includeInactive) {
   const sheets = getSheets_();
-  seedCatalogFromCourses_(sheets.courses, sheets.catalog);
+  // Course Catalog is the single source of truth. Do not repopulate it from Training Course on reads.
   const sheet = sheets.catalog;
   const map = headerMap_(sheet);
   const items = [];
