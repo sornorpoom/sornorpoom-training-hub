@@ -972,14 +972,11 @@ function updateTrainingRequest_(payload) {
           'ขอแจ้งผลการพิจารณาคำขอจัดอบรมของสถานศึกษา',
           'โรงเรียน: ' + String(getValue_(row, map, 'School Name') || ''),
           'หลักสูตร: ' + String(getValue_(row, map, 'Course Name') || getValue_(row, map, 'Other Course Name') || ''),
-          'ช่วงเวลาหลัก: ' + requestDateTimeText_(getValue_(row, map, 'Preferred Start Date'), getValue_(row, map, 'Preferred End Date'), getValue_(row, map, 'Preferred Start Time'), getValue_(row, map, 'Preferred End Time')),
-          'ช่วงเวลาสำรอง: ' + (String(getValue_(row, map, 'Alternative Preferred Start Date') || '') ? requestDateTimeText_(getValue_(row, map, 'Alternative Preferred Start Date'), getValue_(row, map, 'Alternative Preferred End Date'), getValue_(row, map, 'Alternative Preferred Start Time'), getValue_(row, map, 'Alternative Preferred End Time')) : 'ไม่ได้ระบุ'),
-          'รหัสคำขอ: ' + String(payload.requestId),
           'ผลการพิจารณา: ' + status,
           'หมายเหตุถึงโรงเรียน: ' + (adminNote || '-'), '',
-          'ระบบบริหารการจัดอบรม: ' + TRAINING_PORTAL_URL, '',
-          'ขอแสดงความนับถือ', 'ศน.รัชภูมิ สมสมัย',
-          'กลุ่มงานนิเทศ ติดตาม และประเมินผลการจัดการศึกษา ศธจ.เชียงใหม่'
+          'ขอบคุณครับ',
+          'ศน.รัชภูมิ สมสมัย',
+          'สำนักงานศึกษาธิการจังหวัดเชียงใหม่'
         ]
       };
     }
