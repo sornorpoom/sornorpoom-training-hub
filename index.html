@@ -2951,6 +2951,7 @@ async function reviewSchoolTrainingRequest(encoded) {
   let savePromise = null;
   let uncertain = false;
   const statuses = ['รอตรวจสอบ', 'อยู่ระหว่างพิจารณา', 'อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'];
+  const canResendDecision = statuses.slice(2).includes(item.status);
   const options = statuses.map(status =>
     '<option value="' + escapeHtml(status) + '" ' + (item.status === status ? 'selected' : '') + '>' + escapeHtml(status) + '</option>'
   ).join('');
@@ -2965,6 +2966,8 @@ async function reviewSchoolTrainingRequest(encoded) {
       '</div>' +
       '<label class="block text-xs font-semibold">สถานะ<select id="srReviewStatus" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm">' + options + '</select></label>' +
       '<label class="block text-xs font-semibold">หมายเหตุถึงโรงเรียน<textarea id="srReviewNote" rows="3" class="mt-1 w-full rounded-xl border px-3 py-2 text-sm" placeholder="ระบุเหตุผลหรือข้อมูลเพิ่มเติม">' + escapeHtml(item.adminNote || '') + '</textarea></label>' +
+      '<p class="text-xs text-slate-600 break-all">อีเมลผู้ประสานงาน: ' + escapeHtml(item.coordinatorEmail || 'ไม่ได้ระบุ') + '</p>' +
+      (canResendDecision ? '<label class="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900"><input type="checkbox" id="srResendDecisionEmail" class="mt-1"><span><b>ส่งอีเมลแจ้งผลเดิมอีกครั้ง</b><br>ใช้เมื่อโรงเรียนยังไม่ได้รับอีเมล โดยไม่เปลี่ยนสถานะหรือหมายเหตุ อาจได้รับอีเมลซ้ำหากครั้งก่อนส่งสำเร็จแล้ว</span></label>' : '') +
       '</div>',
     showCancelButton: true,
     confirmButtonText: 'บันทึกผลพิจารณา',
@@ -2981,14 +2984,18 @@ async function reviewSchoolTrainingRequest(encoded) {
       if (savePromise) return savePromise;
       const status = document.getElementById('srReviewStatus').value;
       const adminNote = document.getElementById('srReviewNote').value.trim();
-      if (status === item.status && adminNote === String(item.adminNote || '').trim()) {
-        return { unchanged: true };
+      const resendDecisionEmail = document.getElementById('srResendDecisionEmail')?.checked === true;
+      const unchanged = status === item.status && adminNote === String(item.adminNote || '').trim();
+      if (resendDecisionEmail && (!unchanged || !canResendDecision)) {
+        Swal.showValidationMessage('หากแก้สถานะหรือหมายเหตุ ให้ยกเลิกการเลือกส่งผลเดิมอีกครั้ง ระบบจะส่งตามผลใหม่โดยอัตโนมัติเมื่อถึงสถานะที่กำหนด');
+        return false;
       }
+      if (unchanged && !resendDecisionEmail) return { unchanged: true };
       // One mutation per confirmation, even if a second click/Enter reaches preConfirm.
       savePromise = Promise.resolve().then(async () => {
-        const response = await adminApi({ action: 'requestUpdate', requestId: item.requestId, status, adminNote });
+        const response = await adminApi({ action: 'requestUpdate', requestId: item.requestId, status, adminNote, resendDecisionEmail, ...(resendDecisionEmail ? { expectedCoordinatorEmail: item.coordinatorEmail || '' } : {}) });
         if (!response || !response.success) throw new Error(response?.message || 'บันทึกสถานะไม่สำเร็จ');
-        return { status, adminNote, response };
+        return { status, adminNote, response, resendDecisionEmail };
       }).catch(error => {
         uncertain = true;
         schoolRequestAdminCacheLoaded = false;
@@ -3007,13 +3014,30 @@ async function reviewSchoolTrainingRequest(encoded) {
     return;
   }
   if (result.value?.unchanged) {
-    setAdminRequestFeedback('ไม่มีการเปลี่ยนแปลงสถานะหรือหมายเหตุ จึงไม่ได้บันทึกข้อมูลซ้ำ', 'info');
+    setAdminRequestFeedback('ไม่มีการเปลี่ยนแปลงสถานะหรือหมายเหตุ จึงไม่ได้บันทึกข้อมูลหรือส่งอีเมลซ้ำ หากต้องการส่งผลเดิม ให้เปิดรายการและเลือกส่งอีเมลแจ้งผลเดิมอีกครั้ง', 'info');
     return;
   }
   const saved = result.value;
   if (!saved?.response?.success) {
     schoolRequestAdminCacheLoaded = false;
     setAdminRequestFeedback('ยังไม่สามารถยืนยันผลการบันทึกได้ กรุณาเปิดเมนูคำขอจากโรงเรียนเพื่อตรวจสอบข้อมูลล่าสุด', 'error');
+    return;
+  }
+  const mail = saved.response.notificationStatus;
+  const reason = saved.response.notificationReason;
+  const mailMessages = {
+    sent: 'ระบบส่งอีเมลผ่าน MailApp แล้ว (ยังไม่ยืนยันว่าเข้ากล่องจดหมายผู้รับ)',
+    failed: reason === 'quota' ? 'ส่งอีเมลไม่สำเร็จ: โควตาส่งอีเมลหมด กรุณาลองภายหลัง' : 'ส่งอีเมลไม่สำเร็จ: บริการ MailApp ขัดข้องหรือไม่อนุญาต กรุณาตรวจ Executions',
+    missing: 'ไม่ได้ส่งอีเมล: ไม่มีอีเมลผู้ประสานงานที่ถูกต้อง',
+    not_required: 'ไม่ได้ส่งอีเมล: ยังไม่ถึงสถานะที่กำหนดให้แจ้งผล',
+    unchanged: 'ไม่ได้ส่งอีเมล: ข้อมูลไม่เปลี่ยนแปลง',
+    cooldown: 'ไม่ได้ส่งอีเมลซ้ำ: เพิ่งมีการดำเนินการส่ง กรุณาตรวจกล่องจดหมายก่อนลองอีกครั้ง'
+  };
+  const mailText = ' · ' + (Object.prototype.hasOwnProperty.call(mailMessages, mail) ? mailMessages[mail] : 'ไม่สามารถยืนยันผลการส่งอีเมลจาก Backend กรุณาตรวจ Deployment และ Executions');
+  const mailKind = mail === 'sent' ? 'success' : ['not_required', 'unchanged', 'cooldown'].includes(mail) ? 'info' : 'error';
+  if (saved.resendDecisionEmail || saved.response.duplicate) {
+    const prefix = saved.response.resendOnly ? 'ดำเนินการแจ้งผลเดิม — ' : 'ไม่มีการบันทึกข้อมูลซ้ำ — ';
+    setAdminRequestFeedback(prefix + String(item.schoolName || '') + mailText, mailKind);
     return;
   }
   const cachedRequest = schoolRequestAdminCache.find(x => x.requestId === item.requestId);
@@ -3025,9 +3049,7 @@ async function reviewSchoolTrainingRequest(encoded) {
   schoolRequestAdminCacheLoaded = !!cachedRequest;
   if (cachedRequest) adminListCacheAt.requestsList = Date.now();
   updateAdminWorkspaceStats();
-  const mail = saved.response.notificationStatus;
-  const mailText = mail === 'sent' ? ' · ส่งอีเมลแจ้งโรงเรียนแล้ว' : mail === 'failed' ? ' · ส่งอีเมลไม่สำเร็จ กรุณาแจ้งโรงเรียนด้วยตนเอง' : mail === 'missing' ? ' · ไม่มีอีเมลโรงเรียนที่ถูกต้อง กรุณาประสานโดยตรง' : mail === 'not_required' ? ' · ยังไม่ถึงสถานะพิจารณาแล้ว' : '';
-  setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + mailText + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน', ['failed', 'missing'].includes(mail) ? 'error' : 'success');
+  setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + mailText + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน', mailKind);
   // Refresh the dashboard independently; never reopen a modal after saving.
   const pendingDashboard = publicTrainingDashboardPromise;
   Promise.resolve(pendingDashboard).catch(() => null)
