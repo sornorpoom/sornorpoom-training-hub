@@ -496,10 +496,6 @@
         </article>
       </div>
 
-      <div class="mt-8 text-center text-[11px] sm:text-xs text-slate-500">
-        <p class="font-semibold text-slate-600">สำนักงานศึกษาธิการจังหวัดเชียงใหม่</p>
-        <p class="mt-1">กลุ่มงานนิเทศ ติดตาม และประเมินผลการจัดการศึกษา · นวัตกรรมโดย ศน.รัชภูมิ สมสมัย</p>
-      </div>
     </div>
   </section>
 
@@ -3123,7 +3119,8 @@ async function reviewSchoolTrainingRequest(encoded) {
     return;
   }
   if (result.value?.unchanged) {
-    setAdminRequestFeedback('ไม่มีการเปลี่ยนแปลงสถานะหรือหมายเหตุ จึงไม่ได้บันทึกข้อมูลหรือส่งอีเมลซ้ำ หากต้องการส่งผลเดิม ให้เปิดรายการและเลือกส่งอีเมลแจ้งผลเดิมอีกครั้ง', 'info');
+    if (item.status === 'อนุมัติ / เตรียมจัดอบรม') setAdminRequestFeedback('');
+    else setAdminRequestFeedback('ไม่มีการเปลี่ยนแปลงสถานะหรือหมายเหตุ จึงไม่ได้บันทึกข้อมูลหรือส่งอีเมลซ้ำ หากต้องการส่งผลเดิม ให้เปิดรายการและเลือกส่งอีเมลแจ้งผลเดิมอีกครั้ง', 'info');
     await showCopySummary(item, item.status, item.adminNote, true);
     return;
   }
@@ -3147,7 +3144,8 @@ async function reviewSchoolTrainingRequest(encoded) {
   const mailKind = mail === 'sent' ? 'success' : ['not_required', 'unchanged', 'cooldown'].includes(mail) ? 'info' : 'error';
   if (saved.resendDecisionEmail || saved.response.duplicate) {
     const prefix = saved.response.resendOnly ? 'ดำเนินการแจ้งผลเดิม — ' : 'ไม่มีการบันทึกข้อมูลซ้ำ — ';
-    setAdminRequestFeedback(prefix + String(item.schoolName || '') + mailText, mailKind);
+    if (saved.status === 'อนุมัติ / เตรียมจัดอบรม' && !saved.resendDecisionEmail) setAdminRequestFeedback('');
+    else setAdminRequestFeedback(prefix + String(item.schoolName || '') + mailText, mailKind);
     await showCopySummary(item, saved.status, saved.adminNote, true);
     return;
   }
@@ -3160,7 +3158,9 @@ async function reviewSchoolTrainingRequest(encoded) {
   schoolRequestAdminCacheLoaded = !!cachedRequest;
   if (cachedRequest) adminListCacheAt.requestsList = Date.now();
   updateAdminWorkspaceStats();
-  setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + mailText + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน', mailKind);
+  // The approval summary popup is the confirmation; do not leave a redundant banner.
+  if (saved.status === 'อนุมัติ / เตรียมจัดอบรม') setAdminRequestFeedback('');
+  else setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + mailText + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน', mailKind);
   // Refresh the dashboard independently; never reopen the request list after saving.
   const pendingDashboard = publicTrainingDashboardPromise;
   Promise.resolve(pendingDashboard).catch(() => null)
