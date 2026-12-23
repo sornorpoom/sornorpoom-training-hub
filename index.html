@@ -2272,6 +2272,23 @@ let publicTrainingDashboardPromise = null;
 let publicTrainingDashboardLastLoaded = 0;
 
 function schoolRequestField(label, id, type, placeholder, required) {
+  // Native time inputs may display AM/PM depending on the operating system.
+  // Separate hour/minute selects guarantee 24-hour display on every locale.
+  if (type === 'time') {
+    const fieldClass = 'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100';
+    const options = count => Array.from({length: count}, (_, i) => {
+      const v = String(i).padStart(2, '0');
+      return '<option value="' + v + '">' + v + '</option>';
+    }).join('');
+    return '<div role="group" aria-label="' + escapeHtml(label) + ' (24 ชั่วโมง)">' +
+      '<p class="text-xs font-semibold text-slate-700">' + label + '</p>' +
+      '<div class="grid grid-cols-2 gap-2">' +
+        '<label class="block text-[11px] text-slate-500 mt-1">ชั่วโมง (00–23)' +
+          '<select id="' + id + 'Hour" class="' + fieldClass + '"><option value="">--</option>' + options(24) + '</select></label>' +
+        '<label class="block text-[11px] text-slate-500 mt-1">นาที (00–59)' +
+          '<select id="' + id + 'Minute" class="' + fieldClass + '"><option value="">--</option>' + options(60) + '</select></label>' +
+      '</div><input type="hidden" id="' + id + '" value=""></div>';
+  }
   return '<label class="block text-xs font-semibold text-slate-700">' +
     label + (required ? ' <span class="text-rose-600">*</span>' : '') +
     '<input id="' + id + '" type="' + (type || 'text') + '" ' +
@@ -2384,8 +2401,14 @@ function publicRequestDateLabel(startDate, endDate, alternativeStartDate, altern
 
 function publicRequestDateTimeLabel(startDate, endDate, startTime, endTime) {
   const dateText = publicRequestDateLabel(startDate, endDate);
-  const from = String(startTime || '').trim();
-  const to = String(endTime || '').trim();
+  const formatTime = value => {
+    const raw = String(value || '').trim();
+    const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(raw);
+    if (match && Number(match[1]) < 24 && Number(match[2]) < 60) return match[1].padStart(2, '0') + ':' + match[2];
+    return raw;
+  };
+  const from = formatTime(startTime);
+  const to = formatTime(endTime);
   const timeText = from && to ? from + '–' + to : (from ? 'เริ่ม ' + from : (to ? 'ถึง ' + to : ''));
   return dateText + (timeText ? ' · ' + timeText : '');
 }
@@ -2460,7 +2483,7 @@ async function loadPublicTrainingDashboard(force = false) {
       publicTrainingDashboardCache = response.requests || [];
       publicTrainingDashboardLastLoaded = Date.now();
       renderPublicTrainingDashboard(publicTrainingDashboardCache);
-      if (updated) updated.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+      if (updated) updated.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
       return publicTrainingDashboardCache;
     } catch (error) {
       if (!publicTrainingDashboardLastLoaded) {
@@ -2531,7 +2554,7 @@ async function openTrainingRequestForm() {
           '</label>' +
           '<div class="rounded-xl border border-blue-100 bg-blue-50/50 p-3 space-y-3">' +
             '<div><p class="text-sm font-bold text-slate-800">ช่วงเวลาที่สะดวกในการจัดอบรม</p>' +
-              '<p class="text-[11px] text-slate-500 mt-0.5">ระบุช่วงเวลาหลัก และเพิ่มช่วงเวลาสำรองได้อีก 1 ช่วง เผื่อผู้จัดอบรมไม่สะดวกในช่วงแรก</p></div>' +
+              '<p class="text-[11px] text-slate-500 mt-0.5">ระบุช่วงเวลาหลัก และเพิ่มช่วงเวลาสำรองได้อีก 1 ช่วง เวลาใช้รูปแบบ 24 ชั่วโมง (00:00–23:59)</p></div>' +
             '<div class="rounded-lg bg-white border border-blue-100 p-3 space-y-2">' +
               '<p class="text-xs font-bold text-blue-800">ตัวเลือกที่ 1 · ช่วงเวลาหลัก</p>' +
               '<div class="grid sm:grid-cols-2 gap-3">' +
@@ -2572,6 +2595,7 @@ async function openTrainingRequestForm() {
               '<label class="flex items-center gap-2"><input type="checkbox" name="srTarget" value="ครูและบุคลากรทางการศึกษา"> ครูและบุคลากรทางการศึกษา</label>' +
               '<label class="flex items-center gap-2"><input type="checkbox" name="srTarget" value="ศึกษานิเทศก์"> ศึกษานิเทศก์</label>' +
               '<label class="flex items-center gap-2"><input type="checkbox" name="srTarget" value="เจ้าหน้าที่ธุรการ"> เจ้าหน้าที่ธุรการ</label>' +
+              '<label class="flex items-center gap-2"><input type="checkbox" name="srTarget" value="นักเรียน / นักศึกษา"> นักเรียน / นักศึกษา</label>' +
             '</div>' +
             '<input id="srTargetOther" type="text" class="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="กลุ่มเป้าหมายอื่น ๆ (ถ้ามี)">' +
           '</div>' +
@@ -2685,6 +2709,20 @@ async function openTrainingRequestForm() {
       },
       preConfirm: () => {
         const val = id => (document.getElementById(id)?.value || '').trim();
+        // Preserve original IDs and the existing HH:mm API contract.
+        for (const [id, label] of [
+          ['srStartTime', 'เวลาเริ่มต้นช่วงหลัก'], ['srEndTime', 'เวลาสิ้นสุดช่วงหลัก'],
+          ['srAltStartTime', 'เวลาเริ่มต้นช่วงสำรอง'], ['srAltEndTime', 'เวลาสิ้นสุดช่วงสำรอง']
+        ]) {
+          const hour = val(id + 'Hour');
+          const minute = val(id + 'Minute');
+          if ((hour === '') !== (minute === '') ||
+              (hour !== '' && (!/^(?:[01]\d|2[0-3])$/.test(hour) || !/^[0-5]\d$/.test(minute)))) {
+            Swal.showValidationMessage('กรุณาเลือกชั่วโมงและนาทีให้ครบสำหรับ' + label + ' หรือเว้นทั้งสองช่อง');
+            return false;
+          }
+          document.getElementById(id).value = hour === '' ? '' : hour + ':' + minute;
+        }
         const courseId = val('srCourseId');
         const fallbackMatch = /^fallback_(\d+)$/.exec(courseId);
         const selectedCourseOption = document.getElementById('srCourseId')?.selectedOptions?.[0];
