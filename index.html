@@ -373,6 +373,16 @@
       .portal-menu-card { min-height: 136px; padding: .95rem; }
     }
 
+    /* Refresh feedback follows the actual pending request, not an arbitrary timer. */
+    @keyframes portalRefreshRotate { to { transform: rotate(360deg); } }
+    .portal-refresh-loading .fa-rotate, .portal-refresh-combined .fa-rotate {
+      display: inline-block;
+      animation: portalRefreshRotate .8s linear infinite;
+    }
+    .portal-refresh-loading, .portal-refresh-combined { cursor: progress; }
+    @media (prefers-reduced-motion: reduce) {
+      .portal-refresh-loading .fa-rotate, .portal-refresh-combined .fa-rotate { animation-duration: 2s; }
+    }
   </style>
 </head>
 <body class="theme-academic min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
@@ -414,7 +424,7 @@
         <!-- Right: Controls (Theme, Font, Refresh, Admin) -->
         <div class="flex items-center gap-2 sm:gap-3 shrink-0">
           <!-- Quick Refresh Button in Header -->
-          <button onclick="fetchData()" id="headerRefreshBtn" class="px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/15 transition flex items-center gap-1.5 active:scale-95" title="รีเฟรชข้อมูลจาก Google Sheet">
+          <button onclick="fetchData(false, true)" id="headerRefreshBtn" class="px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/15 transition flex items-center gap-1.5 active:scale-95" title="รีเฟรชข้อมูลจาก Google Sheet">
             <i class="fa-solid fa-rotate text-xs"></i>
             <span class="hidden md:inline">รีเฟรช</span>
           </button>
@@ -1662,8 +1672,25 @@
 
     let courseDataRequestPromise = null;
     let hasLoadedCourseData = false;
-    async function fetchData(silent = false) {
+    async function fetchData(silent = false, refreshVisibleDashboard = false) {
+      if (refreshVisibleDashboard && activePortalView === 'school') {
+        const header = document.getElementById('headerRefreshBtn');
+        header?.classList.add('portal-refresh-combined');
+        header?.setAttribute('aria-busy', 'true');
+        try {
+          const results = await Promise.allSettled([fetchData(silent), loadPublicTrainingDashboard(true)]);
+          return results[0].status === 'fulfilled' ? results[0].value : null;
+        } finally {
+          header?.classList.remove('portal-refresh-combined');
+          if (!header?.classList.contains('portal-refresh-loading')) header?.removeAttribute('aria-busy');
+        }
+      }
       if (courseDataRequestPromise) return courseDataRequestPromise;
+      const refreshButtons = Array.from(document.querySelectorAll('button[onclick="fetchData()"], #headerRefreshBtn'));
+      refreshButtons.forEach(button => {
+        button.classList.add('portal-refresh-loading');
+        button.setAttribute('aria-busy', 'true');
+      });
       const loading = document.getElementById('loading');
       if (!hasLoadedCourseData && loading) loading.classList.remove('hidden');
       courseDataRequestPromise = (async () => {
@@ -1679,6 +1706,10 @@
           return null;
         } finally {
           if (loading) loading.classList.add('hidden');
+          refreshButtons.forEach(button => {
+            button.classList.remove('portal-refresh-loading');
+            if (!button.classList.contains('portal-refresh-combined')) button.removeAttribute('aria-busy');
+          });
           courseDataRequestPromise = null;
         }
       })();
@@ -2462,9 +2493,21 @@ function renderPublicTrainingDashboard(requests) {
   }).join('');
 }
 
+function formatDashboardRefreshStamp(timestamp) {
+  const date = new Date(timestamp);
+  const day = new Intl.DateTimeFormat('th-TH-u-ca-buddhist', {
+    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric'
+  }).format(date);
+  const time = new Intl.DateTimeFormat('th-TH', {
+    timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).format(date);
+  return day + ' เวลา ' + time + ' น.';
+}
+
 async function loadPublicTrainingDashboard(force = false) {
   const updated = document.getElementById('schoolRequestDashboardUpdated');
   const icon = document.getElementById('schoolRequestDashboardRefreshIcon');
+  const refreshButton = document.getElementById('schoolRequestDashboardRefresh');
   if (publicTrainingDashboardPromise) return publicTrainingDashboardPromise;
   if (!force && publicTrainingDashboardLastLoaded && Date.now() - publicTrainingDashboardLastLoaded < 30000) {
     renderPublicTrainingDashboard(publicTrainingDashboardCache);
@@ -2472,6 +2515,8 @@ async function loadPublicTrainingDashboard(force = false) {
   }
 
   icon?.classList.add('fa-spin');
+  refreshButton?.classList.add('portal-refresh-loading');
+  refreshButton?.setAttribute('aria-busy', 'true');
   publicTrainingDashboardPromise = (async () => {
     try {
       const response = await schoolRequestGetDashboard();
@@ -2479,19 +2524,21 @@ async function loadPublicTrainingDashboard(force = false) {
       publicTrainingDashboardCache = response.requests || [];
       publicTrainingDashboardLastLoaded = Date.now();
       renderPublicTrainingDashboard(publicTrainingDashboardCache);
-      if (updated) updated.textContent = 'อัปเดต ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      if (updated) updated.textContent = 'อัปเดต ' + formatDashboardRefreshStamp(publicTrainingDashboardLastLoaded);
       return publicTrainingDashboardCache;
     } catch (error) {
       if (!publicTrainingDashboardLastLoaded) {
         document.getElementById('schoolRequestDashboardRows').innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-rose-600">โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชอีกครั้ง</td></tr>';
         if (updated) updated.textContent = 'ไม่สามารถเชื่อมต่อข้อมูลได้';
       } else if (updated) {
-        updated.textContent = 'แสดงข้อมูลล่าสุดที่โหลดได้';
+        updated.textContent = 'อัปเดตล่าสุด ' + formatDashboardRefreshStamp(publicTrainingDashboardLastLoaded) + ' (รีเฟรชไม่สำเร็จ)';
       }
       console.warn('Public training dashboard:', error);
       return null;
     } finally {
       icon?.classList.remove('fa-spin');
+      refreshButton?.classList.remove('portal-refresh-loading');
+      refreshButton?.removeAttribute('aria-busy');
       publicTrainingDashboardPromise = null;
     }
   })();
