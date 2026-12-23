@@ -700,12 +700,18 @@ function authorizeTrainingEmail_() {
   return MailApp.getRemainingDailyQuota();
 }
 
-function sendTrainingNotification_(recipient, subject, lines) {
+function sendTrainingNotification_(recipient, subject, lines, diagnostic) {
   const email = String(recipient || '').trim();
   // Accept one address only; never use a user-supplied recipient list.
-  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) return 'missing';
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
+    if (diagnostic) diagnostic.reason = 'invalid_address';
+    return 'missing';
+  }
   try {
-    if (MailApp.getRemainingDailyQuota() < 1) throw new Error('MailApp quota exhausted');
+    if (MailApp.getRemainingDailyQuota() < 1) {
+      if (diagnostic) diagnostic.reason = 'quota';
+      throw new Error('MailApp quota exhausted');
+    }
     MailApp.sendEmail({
       to: email,
       subject: subject,
@@ -715,7 +721,12 @@ function sendTrainingNotification_(recipient, subject, lines) {
     return 'sent';
   } catch (err) {
     // Do not expose mail errors or contact details to public API consumers.
-    console.warn('Training notification failed:', safeError_(err));
+    if (diagnostic) {
+      if (!diagnostic.reason) diagnostic.reason = 'mail_service';
+      console.warn('Training decision notification failed: ' + diagnostic.reason);
+    } else {
+      console.warn('Training notification failed:', safeError_(err));
+    }
     return 'failed';
   }
 }
@@ -942,6 +953,7 @@ function getRequestsForAdmin_() {
 
 function updateTrainingRequest_(payload) {
   let notification = null;
+  const resend = payload.resendDecisionEmail === true;
   const result = withScriptLock_(function () {
     const sheets = getSheets_();
     const sheet = sheets.requests;
@@ -953,10 +965,23 @@ function updateTrainingRequest_(payload) {
     const allowed = ['รอตรวจสอบ', 'อยู่ระหว่างพิจารณา', 'อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'];
     if (allowed.indexOf(status) === -1) return { success: false, message: 'สถานะคำขอไม่ถูกต้อง' };
     const adminNote = String(payload.adminNote || '').trim();
-    if (status === String(getValue_(row, map, 'Status') || '').trim() &&
-        adminNote === String(getValue_(row, map, 'Admin Note') || '').trim()) {
+    const unchanged = status === String(getValue_(row, map, 'Status') || '').trim() &&
+        adminNote === String(getValue_(row, map, 'Admin Note') || '').trim();
+    const decision = ['อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'].indexOf(status) !== -1;
+    const recipient = String(getValue_(row, map, 'Coordinator Email') || '').trim();
+    const mailKey = 'TRAINING_DECISION_MAIL_' + String(payload.requestId);
+    if (resend) {
+      if (!unchanged || !decision || recipient !== String(payload.expectedCoordinatorEmail || '').trim()) {
+        return { success: false, message: 'ข้อมูลคำขอหรืออีเมลเปลี่ยนแปลง หรือยังไม่ถึงสถานะพิจารณาแล้ว กรุณาเปิดรายการใหม่ก่อนส่งอีเมลซ้ำ' };
+      }
+      // Best-effort cooldown; fail closed if the cache service is unavailable.
+      const cache = CacheService.getScriptCache();
+      if (cache.get(mailKey)) return { success: true, duplicate: true, notificationStatus: 'cooldown', message: 'เพิ่งมีการดำเนินการส่งอีเมล กรุณาตรวจสอบก่อนส่งซ้ำ' };
+      cache.put(mailKey, '1', 120);
+    } else if (unchanged) {
       return { success: true, duplicate: true, notificationStatus: 'unchanged', message: 'ไม่มีการเปลี่ยนแปลงข้อมูล ไม่บันทึกหรือส่งอีเมลซ้ำ' };
     }
+    if (!resend) {
     setValue_(row, map, 'Status', status);
     setValue_(row, map, 'Admin Note', adminNote);
     setValue_(row, map, 'Processed At', nowText_());
@@ -964,9 +989,14 @@ function updateTrainingRequest_(payload) {
     appendAudit_(sheets.audit, 'request_update', '', String(getValue_(row, map, 'School Name') || ''), String(payload.requestId), 'DONE', null);
     SpreadsheetApp.flush();
     clearTrainingPortalCaches_();
-    if (['อนุมัติ / เตรียมจัดอบรม', 'จัดกำหนดการอบรมแล้ว', 'ไม่อนุมัติ / ยกเลิก'].indexOf(status) !== -1) {
+    // Do not block a normal saved decision if the optional cooldown cache fails.
+    if (decision) {
+      try { CacheService.getScriptCache().put(mailKey, '1', 120); } catch (err) { console.warn('Training decision mail cooldown unavailable'); }
+    }
+    }
+    if (decision) {
       notification = {
-        email: String(getValue_(row, map, 'Coordinator Email') || '').trim(),
+        email: recipient,
         lines: [
           'เรียน ผู้บริหารสถานศึกษาและผู้ประสานงาน', '',
           'ขอแจ้งผลการพิจารณาคำขอจัดอบรมของสถานศึกษา',
@@ -980,12 +1010,19 @@ function updateTrainingRequest_(payload) {
         ]
       };
     }
-    return { success: true, message: 'อัปเดตสถานะคำขอเรียบร้อยแล้ว' };
+    return resend ? { success: true, resendOnly: true, message: 'ดำเนินการส่งอีเมลผลเดิมโดยไม่แก้ไขคำขอ' } :
+      { success: true, message: 'อัปเดตสถานะคำขอเรียบร้อยแล้ว' };
   });
   if (result.success && !result.duplicate) {
+    const diagnostic = {};
     result.notificationStatus = notification ? sendTrainingNotification_(notification.email,
-      'แจ้งผลการพิจารณาคำขอจัดอบรม', notification.lines) : 'not_required';
+      'แจ้งผลการพิจารณาคำขอจัดอบรม', notification.lines, diagnostic) : 'not_required';
+    if (diagnostic.reason) result.notificationReason = diagnostic.reason;
   }
+  // Log every decision outcome without recipient, school, note, token or PIN.
+  console.log('Training decision email | mode=' + (resend ? 'resend' : 'update') +
+    ' | result=' + (result.notificationStatus || 'not_processed') +
+    ' | reason=' + (result.notificationReason || '-'));
   return result;
 }
 
