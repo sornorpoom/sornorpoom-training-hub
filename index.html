@@ -2980,9 +2980,80 @@ async function openTrainingRequestsAdmin(useCache = true) {
   }
 }
 
+// Manual email draft: no API call, mail send, or database mutation.
+async function showTrainingDecisionCopySummary(item, status, adminNote, alreadySaved) {
+  const value = v => String(v ?? '').trim() || '-';
+  const primary = publicRequestDateTimeLabel(item.startDate, item.endDate, item.startTime, item.endTime);
+  const alternative = item.alternativeStartDate ? publicRequestDateTimeLabel(item.alternativeStartDate, item.alternativeEndDate, item.alternativeStartTime, item.alternativeEndTime) : 'ไม่ได้ระบุ';
+  const body = [
+    'เรื่อง แจ้งผลการพิจารณาคำขอจัดอบรม', '',
+    'เรียน ผู้บริหารสถานศึกษาและผู้ประสานงาน', '',
+    'ขอแจ้งผลการพิจารณาคำขอจัดอบรมของสถานศึกษา ดังนี้',
+    'โรงเรียน: ' + value(item.schoolName),
+    'หลักสูตร: ' + value(item.courseName || item.otherCourseName),
+    'รายละเอียด / ความจำเป็น: ' + value(item.details),
+    'ช่วงเวลาหลักที่โรงเรียนเสนอ: ' + primary,
+    'ช่วงเวลาสำรองที่โรงเรียนเสนอ: ' + alternative,
+    'รูปแบบการอบรม: ' + schoolRequestTypeLabel(item.trainingType),
+    'สถานที่ที่โรงเรียนเสนอ: ' + value(item.preferredPlace),
+    'จำนวนผู้เข้าอบรมโดยประมาณ: ' + value(item.expectedParticipants) + ' คน',
+    'กลุ่มเป้าหมาย: ' + value(item.targetGroup), '',
+    'ผลการพิจารณา: ' + status,
+    'หมายเหตุถึงโรงเรียน: ' + value(adminNote), '',
+    'ขอบคุณครับ',
+    'ศน.รัชภูมิ สมสมัย',
+    'สำนักงานศึกษาธิการจังหวัดเชียงใหม่'
+  ].join('\n');
+  await Swal.fire({
+    icon: 'success',
+    title: alreadySaved ? 'สรุปผลพิจารณาที่บันทึกไว้' : 'บันทึกผลพิจารณาเรียบร้อยแล้ว',
+    width: 760,
+    html: '<div class="text-left space-y-3">' +
+      '<p class="text-sm text-slate-600">ตรวจสอบข้อความ แล้วคัดลอกไปส่งอีเมลให้โรงเรียนด้วยตนเอง</p>' +
+      '<p class="text-xs text-slate-700 break-all"><b>อีเมลผู้ประสานงาน:</b> ' + escapeHtml(item.coordinatorEmail || 'ไม่ได้ระบุ') + '</p>' +
+      '<textarea id="srDecisionCopyText" aria-label="ข้อความสรุปผลพิจารณา" readonly rows="15" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-3 text-sm leading-relaxed text-slate-800 resize-y"></textarea>' +
+      '<button id="srDecisionCopyButton" type="button" class="w-full rounded-xl bg-blue-700 hover:bg-blue-800 text-white px-4 py-3 text-sm font-bold"><i class="fa-solid fa-copy mr-2"></i>คัดลอกข้อความ</button>' +
+      '<p id="srDecisionCopyFeedback" role="status" aria-live="polite" class="text-xs text-slate-600 min-h-[1rem]"></p></div>',
+    confirmButtonText: 'ปิด / กลับหน้า Admin',
+    confirmButtonColor: '#475569',
+    returnFocus: false,
+    didOpen: () => {
+      const field = document.getElementById('srDecisionCopyText');
+      const button = document.getElementById('srDecisionCopyButton');
+      const feedback = document.getElementById('srDecisionCopyFeedback');
+      field.value = body;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(body);
+            copied = true;
+          }
+        } catch (err) { /* fallback below */ }
+        if (!copied) {
+          field.focus();
+          field.select();
+          field.setSelectionRange(0, field.value.length);
+          try { copied = document.execCommand('copy'); } catch (err) { /* manual copy remains available */ }
+        }
+        feedback.textContent = copied ? 'คัดลอกข้อความแล้ว สามารถนำไปวางในอีเมลได้เลย' : 'คัดลอกอัตโนมัติไม่สำเร็จ เลือกข้อความไว้แล้ว กรุณากด Ctrl+C หรือใช้คำสั่งคัดลอกของอุปกรณ์';
+        button.disabled = false;
+      });
+    }
+  });
+}
+
 async function reviewSchoolTrainingRequest(encoded) {
   if (!currentAdminPin || schoolRequestReviewActive) return;
   schoolRequestReviewActive = true;
+  const reviewToken = currentAdminPin;
+  const reviewNav = adminMenuNavigation;
+  const showCopySummary = async (item, status, note, alreadySaved) => {
+    if (status !== 'อนุมัติ / เตรียมจัดอบรม' || !isCurrentAdminMenu(reviewNav, reviewToken)) return;
+    try { await showTrainingDecisionCopySummary(item, status, note, alreadySaved); }
+    catch (err) { console.warn('Unable to display decision copy summary', err); }
+  };
   try {
   const decoded = JSON.parse(decodeURIComponent(encoded));
   const item = schoolRequestAdminCache.find(x => x.requestId === decoded.requestId) || decoded;
@@ -3053,6 +3124,7 @@ async function reviewSchoolTrainingRequest(encoded) {
   }
   if (result.value?.unchanged) {
     setAdminRequestFeedback('ไม่มีการเปลี่ยนแปลงสถานะหรือหมายเหตุ จึงไม่ได้บันทึกข้อมูลหรือส่งอีเมลซ้ำ หากต้องการส่งผลเดิม ให้เปิดรายการและเลือกส่งอีเมลแจ้งผลเดิมอีกครั้ง', 'info');
+    await showCopySummary(item, item.status, item.adminNote, true);
     return;
   }
   const saved = result.value;
@@ -3076,6 +3148,7 @@ async function reviewSchoolTrainingRequest(encoded) {
   if (saved.resendDecisionEmail || saved.response.duplicate) {
     const prefix = saved.response.resendOnly ? 'ดำเนินการแจ้งผลเดิม — ' : 'ไม่มีการบันทึกข้อมูลซ้ำ — ';
     setAdminRequestFeedback(prefix + String(item.schoolName || '') + mailText, mailKind);
+    await showCopySummary(item, saved.status, saved.adminNote, true);
     return;
   }
   const cachedRequest = schoolRequestAdminCache.find(x => x.requestId === item.requestId);
@@ -3088,11 +3161,12 @@ async function reviewSchoolTrainingRequest(encoded) {
   if (cachedRequest) adminListCacheAt.requestsList = Date.now();
   updateAdminWorkspaceStats();
   setAdminRequestFeedback('บันทึกผลพิจารณาเรียบร้อยแล้ว — ' + String(item.schoolName || '') + ' · ' + saved.status + mailText + ' หากต้องการตรวจสอบรายการอื่น ให้กดเมนูคำขอจากโรงเรียน', mailKind);
-  // Refresh the dashboard independently; never reopen a modal after saving.
+  // Refresh the dashboard independently; never reopen the request list after saving.
   const pendingDashboard = publicTrainingDashboardPromise;
   Promise.resolve(pendingDashboard).catch(() => null)
     .then(() => loadPublicTrainingDashboard(true))
     .catch(error => console.warn('Public training dashboard refresh:', error));
+  await showCopySummary(item, saved.status, saved.adminNote, false);
   } catch (error) {
     schoolRequestAdminCacheLoaded = false;
     setAdminRequestFeedback('ไม่สามารถยืนยันผลได้: ' + (error.message || 'กรุณาลองใหม่') + ' กรุณาเปิดรายการใหม่เพื่อตรวจสอบ', 'error');
